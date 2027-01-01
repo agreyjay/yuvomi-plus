@@ -1,12 +1,14 @@
 # Yuvomi Plus
 
-Optional household tools for [Yuvomi](https://github.com/ulsklyc/yuvomi) with one shared companion container. **Zone Cleaning** is the first module.
+Yuvomi Plus is one [Yuvomi](https://github.com/ulsklyc/yuvomi) module with one companion container. Open **Yuvomi Plus** in the sidebar to use **Zone Cleaning**, its first feature.
 
-**0.4.0 · Development build.** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and module against your installation. Build the companion locally. No image has been published.
+**0.5.0 · Development build.** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and module against your installation. Build the companion locally. No image has been published.
 
 [Installation and recovery](deploy/README.md) · [Yuvomi extension contract](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md)
 
 The [Unraid template](deploy/yuvomi-plus.xml) uses Bridge networking and publishes TCP port `3334` by default. Nginx Proxy Manager can run on a separate host. The Compose example uses an existing shared Docker network.
+
+**Upgrading an existing Zone Cleaning installation?** Follow the [module migration steps](deploy/README.md#switching-from-the-zone-cleaning-module) before installing this build.
 
 ## Zone Cleaning
 
@@ -27,7 +29,7 @@ A room inherits the union of its zones' weekdays. An empty task weekday selectio
 
 ## Yuvomi Plus backup & restore
 
-With Zone Cleaning enabled, an administrator with write access can open **Settings → Modules → Yuvomi Plus → For the household**. The settings title comes from the module locale file. The sidebar still says Zone Cleaning. The direct path is `/settings/modules/ext/zone-cleaning`.
+With Yuvomi Plus enabled, an administrator with write access can open **Settings → Modules → Yuvomi Plus → For the household**. The direct path is `/settings/modules/ext/yuvomi-plus`.
 
 1. Choose **Download backup** before testing. Keep the unencrypted JSON file private.
 2. Make your test changes.
@@ -39,9 +41,9 @@ Restore replaces all Plus data in one transaction. Changes made while confirming
 
 ## Architecture
 
-Each tool gets a native Yuvomi module entry, permission row and enable switch. All tools can share one Plus process and one persistent data directory. Disabling Zone Cleaning in Yuvomi blocks its service requests and retains its data. Only Zone Cleaning ships in this build.
+Yuvomi Plus has one module ID (`yuvomi-plus`), one permission key (`ext:yuvomi-plus`) and one enable switch. Disabling it blocks access to all Plus features and settings while preserving the companion data directory.
 
-The browser sends same-origin requests to `/api/extensions/zone-cleaning/`. The proxy routes this prefix to Plus. The service checks the session, permissions and enabled module list against Yuvomi on each request. A session-bound cookie/header pair and HTTPS origin check protect writes. Only Yuvomi admins with write access can change the plan. Members with write access can complete any due task. Assignment guides the Mine filter.
+The browser sends same-origin requests to `/api/extensions/yuvomi-plus/`. The proxy routes this prefix to Plus. The service checks the session, permissions and enabled module list against Yuvomi on each request. A session-bound cookie/header pair and HTTPS origin check protect writes. Only Yuvomi admins with write access can change the plan. Members with write access can complete any due task. Assignment guides the Mine filter.
 
 A Go 1.26 service uses the standard HTTP library and a pure-Go SQLite driver. It calculates the current week and the next four weeks in the household time zone. Today, the dashboard, preview and completion API use that same schedule. The plan uses a revision to detect conflicting edits. Per-task events protect independent completions and retries. A stale save prompts a reload. Check the latest version before reapplying edits. Visible pages refresh every 30 seconds and on focus, except during editing. One database serves one household.
 
@@ -59,7 +61,7 @@ sh deploy/package.sh
 docker build -t yuvomi-plus:local .
 ```
 
-The module archive is written to `dist/zone-cleaning.zip`. Use the matching service from the same commit. To run the service outside Docker, set `TZ`, `PUBLIC_ORIGIN`, `YUVOMI_URL` and an absolute writable `DATA_FILE`, then run `go run ./server`. Keep port 8080 private to the proxy. Use disposable test data.
+The module archive is written to `dist/yuvomi-plus.zip`. Use the matching service from the same commit. To run the service outside Docker, set `TZ`, `PUBLIC_ORIGIN`, `YUVOMI_URL` and an absolute writable `DATA_FILE`, then run `go run ./server`. Keep port 8080 private to the proxy. Use disposable test data.
 
 Tests use temporary SQLite databases and a local HTTP fixture standing in for Yuvomi. They cover weekday boundaries, shared rooms, concurrent writes, authorization, retries and restart. The browser test uses the real module and dashboard against the fixture and skips when google-chrome is absent. The [deployment checklist](deploy/README.md#acceptance-checks) covers checks that need real infrastructure.
 

@@ -30,9 +30,9 @@ func fixture(t *testing.T) *app {
 		switch r.URL.Path {
 		case "/api/v1/auth/me":
 			role := map[string]string{"reader": "read", "admin": "write", "member": "write", "disabled": "write"}[name]
-			fmt.Fprintf(w, `{"user":{"id":1,"display_name":"Alex"},"permissions":{"admin":%t,"modules":{"ext:zone-cleaning":%q}}}`, name == "admin", role)
+			fmt.Fprintf(w, `{"user":{"id":1,"display_name":"Alex"},"permissions":{"admin":%t,"modules":{"ext:yuvomi-plus":%q}}}`, name == "admin", role)
 		case "/api/v1/modules":
-			fmt.Fprintf(w, `{"data":[{"id":"zone-cleaning","enabled":%t,"status":"enabled"}]}`, name != "disabled")
+			fmt.Fprintf(w, `{"data":[{"id":"yuvomi-plus","enabled":%t,"status":"enabled"}]}`, name != "disabled")
 		case "/api/v1/family/members":
 			io.WriteString(w, `{"data":[{"id":2,"display_name":"Sam","email":"private@example.test"}]}`)
 		default:
@@ -117,7 +117,7 @@ func TestModuleBrowser(t *testing.T) {
 		a := fixture(t)
 		mux := http.NewServeMux()
 		mux.Handle(prefix, a)
-		mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("../modules/zone-cleaning"))))
+		mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("../modules/yuvomi-plus"))))
 		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			http.SetCookie(w, &http.Cookie{Name: "yuvomi.sid", Value: "admin", Path: "/"})
 			w.Header().Set("Content-Type", "text/html")
@@ -162,7 +162,10 @@ try {
   check(!root.querySelector('.zp').inert)
  }
  await wait()
- await renderWidget(document.querySelector('aside'),{})
+ let destination
+ await renderWidget(document.querySelector('aside'),{app:{navigate:path=>{destination=path}}})
+ document.querySelector('aside button').click()
+ check(destination==='/m/yuvomi-plus')
  check(document.querySelector('aside').innerText.includes('1 / 6'))
  click("History")
  click("Undo")

@@ -9,6 +9,16 @@ These examples use `192.0.2.10` for Unraid and `yuvomi.example.test` for the pri
 | Unraid Docker tab (default) | `192.0.2.10:3334` | NPM can reach the Unraid private address |
 | Docker Compose (alternative) | `yuvomi-plus:8080` | NPM and Plus share a user-defined Docker network |
 
+## Switching from the Zone Cleaning module
+
+Yuvomi treats `yuvomi-plus` as a new module. If you installed `zone-cleaning`, use these steps once. Fresh installations can skip this section.
+
+1. Record existing role and widget permissions. Stop the companion and back up its data directory as described under [recovery](#backup-upgrade-and-recovery). Keep the old module files and image for rollback.
+2. Disable the old Zone Cleaning entry in Yuvomi. Build and start the matching Plus service with the **same data mount and database file**. The schema and stored plan, assignments and history are unchanged. No JSON import is needed.
+3. Change the existing proxy location from `/api/extensions/zone-cleaning/` to `/api/extensions/yuvomi-plus/`. Keep the same proxy target.
+4. Install and enable Yuvomi Plus as a new module. Review access for every role under `ext:yuvomi-plus` before resuming use. Reapply widget permissions and replace any old Cleaning today dashboard tile. Update bookmarks to `/m/yuvomi-plus`.
+5. Verify your existing plan and history. Leave the old module disabled. To roll back, disable Yuvomi Plus and switch the service, proxy location and module back together.
+
 ## 1. Build the local image
 
 From the Unraid terminal, use a temporary checkout for the build. If you already built the same application revision, skip the build. Keep the source directory separate from the persistent SQLite data.
@@ -67,7 +77,7 @@ Edit the existing private HTTPS proxy host for Yuvomi. Keep its main destination
 
 | Field | Unraid Bridge | Shared network Compose |
 | --- | --- | --- |
-| Location | `/api/extensions/zone-cleaning/` | `/api/extensions/zone-cleaning/` |
+| Location | `/api/extensions/yuvomi-plus/` | `/api/extensions/yuvomi-plus/` |
 | Scheme | `http` | `http` |
 | Forward Hostname / IP | `192.0.2.10` | `yuvomi-plus` |
 | Forward Port | `3334` or your chosen host port | `8080` |
@@ -78,16 +88,16 @@ Direct IP access to the Yuvomi port bypasses this location. Use the HTTPS hostna
 
 ## 4. Install the interface
 
-- **GitHub install** — With web installation enabled, use Add custom module and paste the GitHub URL of the matching branch or tag. For a build from main use `https://github.com/agreyjay/yuvomi-plus/tree/main/modules/zone-cleaning`. The module installer copies only the interface. Build the server from the same revision.
-- **Folder install** — Copy `modules/zone-cleaning` into Yuvomi's mounted Modules directory, usually `/mnt/user/appdata/yuvomi/modules/`. The manifest should be at `modules/zone-cleaning/module.json`. Keep the files readable by Yuvomi.
-- **ZIP install** — Use the GitHub source archive directly for this build. Yuvomi v2.104.0 discovers the single module.json inside it and copies only the module folder. Alternatively, run `sh deploy/package.sh` and use the smaller `dist/zone-cleaning.zip`. With web installation enabled, upload the ZIP under Settings → Modules → Add custom module. The Yuvomi environment switch is `MODULES_ALLOW_WEB_INSTALL=true`. Folder installs work without that switch.
+- **GitHub install** — With web installation enabled, use Add custom module and paste the GitHub URL of the matching branch or tag. For a build from main use `https://github.com/agreyjay/yuvomi-plus/tree/main/modules/yuvomi-plus`. The module installer copies only the interface. Build the server from the same revision.
+- **Folder install** — Copy `modules/yuvomi-plus` into Yuvomi's mounted Modules directory, usually `/mnt/user/appdata/yuvomi/modules/`. The manifest should be at `modules/yuvomi-plus/module.json`. Keep the files readable by Yuvomi.
+- **ZIP install** — Use the GitHub source archive directly for this build. Yuvomi v2.104.0 discovers the single module.json inside it and copies only the module folder. Alternatively, run `sh deploy/package.sh` and use the smaller `dist/yuvomi-plus.zip`. With web installation enabled, upload the ZIP under Settings → Modules → Add custom module. The Yuvomi environment switch is `MODULES_ALLOW_WEB_INSTALL=true`. Folder installs work without that switch.
 
-Use one method. Back up any earlier preview folder before replacing it. Review and enable Zone Cleaning under Active modules. Set the household role permissions, then add Cleaning today to the dashboard if desired. Open the HTTPS site and refresh the page after an update.
+Use one method. Back up any earlier preview folder before replacing it. Review and enable Yuvomi Plus under Active modules. Set the household role permissions, then add Cleaning today to the dashboard if desired. Open the HTTPS site and refresh the page after an update.
 
 ## Acceptance checks
 
-1. Verify a signed-out request to the private HTTPS path `/api/extensions/zone-cleaning/state` returns 401 once past any proxy access controls. A 404 or HTML page suggests the prefix is being stripped or sent to Yuvomi. A 502 suggests a network or container issue.
-2. Sign in as an administrator. Confirm seven zones and editable rooms. Verify mobile width, keyboard navigation, light and dark themes, and widget navigation.
+1. Verify a signed-out request to the private HTTPS path `/api/extensions/yuvomi-plus/state` returns 401 once past any proxy access controls. A 404 or HTML page suggests the prefix is being stripped or sent to Yuvomi. A 502 suggests a network or container issue.
+2. Sign in as an administrator. Open Yuvomi Plus in the sidebar and verify Zone Cleaning shows your saved plan or seven starter zones on a fresh setup. Confirm Backup & Restore appears under Settings → Modules → Yuvomi Plus for an administrator with write access. Verify mobile width, keyboard navigation, light and dark themes, and widget navigation.
 3. Assign one room to two zones on the same weekday. Set a task to every other week. Use Preview week to check placement, then return to Today.
 4. Use separate household accounts to finish different tasks. Refresh both pages. Check attribution, read-only restrictions and undo. If writes return 403, check module permissions, the exact origin and secure cookies.
 5. Recreate the Plus container with the same mount. Confirm edits and history persist. Disable the module and verify the API refuses access. Enable it again and check the saved plan.
