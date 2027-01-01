@@ -150,16 +150,28 @@ func (p plan) validate(previous plan, members []person, week int) bool {
 			}
 		}
 	}
-	oldPeople := map[string][]int{}
+	oldRoutines := map[string]routine{}
 	for _, r := range previous.Routines {
-		oldPeople[r.ID] = r.People
+		oldRoutines[r.ID] = r
 	}
-	for _, r := range p.Routines {
+	for i := range p.Routines {
+		r := &p.Routines[i]
+		prior := oldRoutines[r.ID]
 		if !strings.HasPrefix(r.ID, "routine-") || !valid(r.ID, r.Name) || utf8.RuneCountInString(r.Notes) > 2000 ||
-			(r.Room != "" && !rooms[r.Room]) || (r.Frequency != "weekly" && monthsPerPeriod[r.Frequency] == 0) {
+			(r.Room != "" && !rooms[r.Room]) || (daysPerPeriod[r.Frequency] == 0 && monthsPerPeriod[r.Frequency] == 0) {
 			return false
 		}
-		if !unique(r.People, func(id int) bool { return id > 0 && (known[id] || slices.Contains(oldPeople[r.ID], id)) }) {
+		if !unique(r.People, func(id int) bool { return id > 0 && (known[id] || slices.Contains(prior.People, id)) }) {
+			return false
+		}
+		r.Anchor = 0
+		if r.Frequency == "biweekly" {
+			r.Anchor = week
+			if prior.Frequency == "biweekly" {
+				r.Anchor = prior.Anchor
+			}
+		}
+		if r.Anchor < 0 || r.Anchor > week {
 			return false
 		}
 	}
