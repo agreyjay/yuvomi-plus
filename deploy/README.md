@@ -60,6 +60,7 @@ Direct IP access to the Yuvomi port bypasses this location. Use the HTTPS hostna
 
 ## 4. Install the interface
 
+- **GitHub install** — With web installation enabled, use Add custom module and paste the GitHub URL of the matching branch or tag. For this review branch use `https://github.com/agreyjay/yuvomi-plus/tree/feature/go-zone-cleaning/modules/zone-cleaning`. The module installer copies only the interface. Build the server from the same revision.
 - **Folder install** — Copy `modules/zone-cleaning` into Yuvomi's mounted Modules directory, usually `/mnt/user/appdata/yuvomi/modules/`. The manifest should be at `modules/zone-cleaning/module.json`. Keep the files readable by Yuvomi.
 - **ZIP install** — Use the GitHub source archive directly for this build. Yuvomi v2.104.0 discovers the single module.json inside it and copies only the module folder. Alternatively, run `sh deploy/package.sh` and use the smaller `dist/zone-cleaning.zip`. With web installation enabled, upload the ZIP under Settings → Modules → Add custom module. The Yuvomi environment switch is `MODULES_ALLOW_WEB_INSTALL=true`. Folder installs work without that switch.
 

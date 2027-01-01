@@ -103,7 +103,7 @@ export async function render(container,context={}){
   el(head,'h1','','Zone Cleaning')
   hint(head,data.actor.name+(data.write?'':' · Read only'))
   const nav=div(root,'nav')
-  for(const name of ['Today','Zones','History'])btn(nav,name,()=>change(name),tab===name?'on':'')
+  for(const name of ['Today','Zones','History'])btn(nav,name,()=>change(name),tab===name?'on':'').setAttribute('aria-pressed',String(tab===name))
   if(tab==='Today')today()
   if(tab==='Zones')manage()
   if(tab==='History')history()
@@ -132,7 +132,7 @@ export async function render(container,context={}){
   }
   const filters=line(root)
   const group=div(filters,'group')
-  for(const [label,value] of [['Everyone',false],['Mine',true]])btn(group,label,()=>{mine=value;draw()},mine===value?'tint':'')
+  for(const [label,value] of [['Everyone',false],['Mine',true]])btn(group,label,()=>{mine=value;draw()},mine===value?'tint':'').setAttribute('aria-pressed',String(mine===value))
   btn(filters,'One Thing',()=>{one=!one;draw()},one?'solid':'outline').setAttribute('aria-pressed',String(one))
   const visible=one?list.filter(x=>!x.done).slice(0,1):list
   if(!visible.length){
@@ -291,7 +291,7 @@ export async function render(container,context={}){
   }else{
    field('Notes (optional)','notes')
    choices('Assigned to',[...new Set([...people.map(v=>v.id),...item.people])].map(i=>[i,display(i)]),item.people)
-   hint(form,'Clear both for anyone.')
+   hint(form,'Leave everyone unselected to make this task available to anyone.')
    const l=el(form,'label','field','Frequency')
    const opts=['Every occurrence','Every other week','Every third week','Every fourth week']
    select(l,opts,opts[item.every-1],v=>item.every=opts.indexOf(v)+1,'Frequency')
@@ -303,6 +303,16 @@ export async function render(container,context={}){
    }
    const l2=el(form,'label','field','Enabled ')
    const enabled=el(l2,'input');enabled.type='checkbox';enabled.checked=item.enabled;enabled.onchange=()=>item.enabled=enabled.checked
+  }
+  if(original&&!isZone&&!isRoom){
+   btn(form,'Duplicate task',()=>{
+    const copy=structuredClone(original)
+    copy.id=id()
+    copy.name=copy.name.slice(0,155)+' copy'
+    parent.tasks.push(copy)
+    close()
+    save()
+   },'link')
   }
   const controls=line(form)
   if(original)btn(controls,'Delete',()=>{

@@ -1,4 +1,12 @@
-.zp{--ink:#252339;--muted:#6b687e;--paper:#fff;--edge:#e5e3ee;--accent:#6544b6;--soft:#efeafa;--fill:#6240ad;--danger:#a12541;max-width:780px;margin:auto;padding:24px 16px 48px;color:var(--ink);font:16px/1.45 system-ui,sans-serif;overflow-wrap:anywhere;container-type:inline-size}
+.zp{--ink:var(--color-text-primary,light-dark(#252339,#f6f2ff));
+ --muted:var(--color-text-secondary,light-dark(#6b687e,#c1bacf));
+ --paper:var(--color-surface,light-dark(white,#282538));
+ --edge:var(--color-border,light-dark(#e5e3ee,#484259));
+ --accent:var(--ink);
+ --soft:var(--color-surface-2,light-dark(#efeafa,#393051));
+ --fill:#6240ad;
+ --danger:light-dark(#a12541,#ff9ea9);
+ max-width:780px;margin:auto;padding:24px 16px 48px;color:var(--ink);font:16px/1.45 system-ui,sans-serif;overflow-wrap:anywhere;container-type:inline-size}
 .zp *{box-sizing:border-box;min-width:0}
 .zp :is(h1,h2,h3){font-weight:700;letter-spacing:-.035em;margin:0;line-height:1.22}
 .zp h1{font-size:clamp(22px,4vw,29px)}
@@ -21,7 +29,7 @@
 .zp .group{gap:2px}
 .zp .nav{margin:14px 0 22px;border-bottom:1px solid var(--edge);gap:16px}
 .zp .nav button{padding:10px 6px;border-radius:0;color:var(--muted);font-size:15px;border-bottom:3px solid transparent}
-.zp .nav .on{color:var(--accent);border-bottom-color:currentColor}
+.zp .nav .on{color:var(--ink);border-bottom-color:var(--module-accent,#8158cc)}
 .zp .hero{background:radial-gradient(ellipse at 90% 150%,#b6a4f7 0 33%,transparent 33.4%),radial-gradient(ellipse at 110% 150%,#917bdd 0 50%,transparent 50.4%),linear-gradient(115deg,#443080,#7754ca);padding:20px 26px 30px;border-radius:24px;color:white;margin-bottom:18px}
 .zp .eyebrow{letter-spacing:.12em;font-size:11px;font-weight:750}
 .zp .glass{background:#ffffff19;border-color:#ffffff50;color:white;padding:7px 12px}
@@ -57,4 +65,3 @@
 .zp .strip{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:8px 0}
 .zp .strip button{padding:6px 0;font-size:13px;border-radius:9px}
 @container(max-width:460px){.zp .hero{padding:14px 16px 22px}.zp .panel{padding-inline:12px}.zp .small{width:26px}.zp .group button{padding-inline:7px}.zp .open{gap:7px}.zp .strip button{font-size:12px}.zp .badge{width:29px;height:29px}.zp .eyebrow{font-size:10px}.zp .glass{padding-inline:8px}}
-@media(prefers-color-scheme:dark){.zp{color-scheme:dark;--ink:#f6f2ff;--paper:#282538;--muted:#c1bacf;--soft:#393051;--edge:#484259;--accent:#c5afff;--danger:#ff9ea9;background:#1b1928;border-radius:18px}}
