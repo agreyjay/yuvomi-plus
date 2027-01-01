@@ -82,7 +82,8 @@ export async function render(container,context={}){
    data=result
    actor=data.actor.id
    people=data.members
-   if(detail&&detail!=='rooms'&&!room(detail)&&!data.zones.some(z=>z.id===detail))detail=null
+   if(tab==='Routines'&&detail&&!data.routines?.some(r=>r.frequency===detail))detail=null
+   if(tab==='Zones'&&detail&&detail!=='rooms'&&!room(detail)&&!data.zones.some(z=>z.id===detail))detail=null
    draw()
   }catch(error){
    if(!stopped&&(body||reading===controller))failure(error.status,!!body)
@@ -198,6 +199,7 @@ export async function render(container,context={}){
   el(dates,'span',!state.done&&state.dueBy===localDay()?'deadline':'',
    state.done?'Next due '+dateLabel(state.next):state.dueBy===localDay()?'Due today':'Due by '+dateLabel(state.dueBy))
   if(!compact&&data.admin)btn(row,'Edit',()=>edit('routine',r),'link','Edit '+r.name)
+  return row
  }
  function outstandingRoutines(){
   const pending=(data.routines||[]).filter(r=>!data.routineStatus[r.id].done&&(!mine||!r.people.length||r.people.includes(actor)))
@@ -212,8 +214,9 @@ export async function render(container,context={}){
   for(const r of pending)routineRow(details,r,true)
  }
  function routines(){
+  if(detail)btn(root,'‹ All routines',()=>change('Routines'),'link')
   const top=line(root)
-  el(top,'h2','','Routines')
+  el(top,'h2','',frequencies[detail]||'Routines')
   if(!data.routineStatus){
    hint(root,'Update the Yuvomi Plus companion to 0.7.0 or later to use routines.')
    return
@@ -226,16 +229,28 @@ export async function render(container,context={}){
    if(!data.admin)hint(empty,'A household administrator can add routines.')
    return
   }
+  if(detail){
+   hint(root,periods[detail])
+   const list=data.routines.filter(r=>r.frequency===detail)
+   const card=div(root,'panel')
+   for(const r of list){
+    const row=routineRow(card,r)
+    order(row,list,r,data.routines)
+   }
+   return
+  }
   hint(root,'Complete each routine once per period. Unfinished routines also appear on Today.')
+  const card=div(root,'panel')
   for(const [key,label] of Object.entries(frequencies)){
    const list=data.routines.filter(r=>r.frequency===key)
    if(!list.length)continue
-   const group=div(root,'section')
-   div(group,'dot').style.background=routineColors[key]
-   el(group,'h3','',label)
-   hint(group,list.filter(r=>data.routineStatus[r.id].done).length+' / '+list.length)
-   const card=div(root,'panel')
-   for(const r of list)routineRow(card,r)
+   const done=list.filter(r=>data.routineStatus[r.id].done).length
+   const row=div(card,'row')
+   const b=btn(row,'',()=>change('Routines',key),'open',label)
+   div(b,'dot').style.background=routineColors[key]
+   const body=div(b,'grow')
+   el(body,'b','',label)
+   hint(body,done+' of '+list.length+' complete')
   }
  }
  function history(){
@@ -253,11 +268,17 @@ export async function render(container,context={}){
    if(e.day===localDay()&&mayUndo(e))btn(box,'Undo',()=>completion(e.task,false),'link')
   }
  }
- function order(p,arr,item){
+ function order(p,arr,item,source=arr){
   if(!data.admin)return
   const i=arr.indexOf(item)
   for(const n of [-1,1]){
-   const b=btn(p,n<0?'↑':'↓',()=>{arr.splice(i,1);arr.splice(i+n,0,item);save()},'small','Move '+(item.name||room(item).name)+(n<0?' up':' down'))
+   const b=btn(p,n<0?'↑':'↓',()=>{
+    // Swap the two visible neighbors in the saved plan, leaving other groups in place.
+    const from=source.indexOf(item),to=source.indexOf(arr[i+n])
+    source[from]=arr[i+n]
+    source[to]=item
+    save()
+   },'small','Move '+(item.name||room(item).name)+(n<0?' up':' down'))
    b.disabled=i+n<0||i+n>=arr.length
   }
  }
@@ -324,7 +345,7 @@ export async function render(container,context={}){
   const item=original?structuredClone(original):{
    id:(isRoutine?'routine-':'')+id(),name:'',
    ...(isZone?{days:[],rooms:[],color:colors[data.zones.length%7]}:
-    isRoom?{tasks:[]}:isRoutine?{frequency:'monthly',room:'',notes:'',people:[]}:
+    isRoom?{tasks:[]}:isRoutine?{frequency:detail||'monthly',room:'',notes:'',people:[]}:
     {days:[],enabled:true,every:1,notes:'',people:[]})
   }
   const modal=el(root,'dialog')
@@ -449,6 +470,7 @@ export async function render(container,context={}){
     list.push(item)
     detail=isZone||isRoom?item.id:target.id
    }
+   if(isRoutine)detail=item.frequency
    close();save()
   }
   modal.oncancel=e=>{e.preventDefault();close()}

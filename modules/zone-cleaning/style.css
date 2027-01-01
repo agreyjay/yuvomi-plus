@@ -83,3 +83,8 @@
 .zp .routines summary+.row{border-top:1px solid var(--edge)}
 .zp .pending{margin-inline-start:auto;font-size:13px;border-radius:20px;background:var(--soft);padding:4px 10px}
 @container(max-width:380px){.zp .nav{gap:2px;justify-content:space-between}.zp .nav button{font-size:14px;padding-inline:3px}}
+@container(max-width:460px){
+ .zp .routine:has(.small){flex-wrap:wrap;justify-content:flex-end;gap:0}
+ .zp .routine:has(.small) .check{flex:1 0 100%;padding-bottom:4px}
+ .zp .routine .small{width:42px}
+}
