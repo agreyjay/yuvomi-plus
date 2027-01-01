@@ -72,7 +72,7 @@ Edit the existing private HTTPS proxy host for Yuvomi. Keep its main destination
 | Forward Hostname / IP | `192.0.2.10` | `yuvomi-plus` |
 | Forward Port | `3334` or your chosen host port | `8080` |
 
-Preserve the entire request path, Origin, cookies, Set-Cookie and X-Plus-CSRF header. Use no rewrite or cache. Retain the same private access restrictions on the custom location. If NPM uses an access list, verify it actually applies to this location. Keep all other requests, including module assets and login, routed to Yuvomi.
+Preserve the entire request path, Origin, cookies, Set-Cookie and both X-Plus-CSRF and X-Plus-Version headers. Allow HEAD for backup metadata and POST uploads up to 8 MiB for restore. Use no rewrite or cache. Retain the same private access restrictions on the custom location. If NPM uses an access list, verify it actually applies to this location. Keep all other requests, including module assets and login, routed to Yuvomi.
 
 Direct IP access to the Yuvomi port bypasses this location. Use the HTTPS hostname for Plus. No offline fallback or prototype data import is provided.
 

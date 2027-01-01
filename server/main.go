@@ -187,15 +187,15 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"ok":true}`)
 		return
 	}
+	if r.URL.Path == prefix+"backup" || r.URL.Path == prefix+"restore" {
+		if err := a.transfer(w, r); err != nil {
+			writeError(w, err)
+		}
+		return
+	}
 	state, err := a.handle(r)
 	if err != nil {
-		var code status
-		if !errors.As(err, &code) {
-			log.Printf("Plus request unavailable (%T)", err)
-			code = 503
-		}
-		w.WriteHeader(int(code))
-		json.NewEncoder(w).Encode(map[string]int{"status": int(code)})
+		writeError(w, err)
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: csrfCookie, Value: state.CSRF, Secure: true, HttpOnly: true, Path: "/", SameSite: http.SameSiteStrictMode})
@@ -253,4 +253,14 @@ func main() {
 		log.Fatal(err)
 	}
 	<-done
+}
+
+func writeError(w http.ResponseWriter, err error) {
+	var code status
+	if !errors.As(err, &code) {
+		log.Printf("Plus request unavailable (%T)", err)
+		code = 503
+	}
+	w.WriteHeader(int(code))
+	json.NewEncoder(w).Encode(map[string]int{"status": int(code)})
 }

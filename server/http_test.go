@@ -133,6 +133,7 @@ func TestModuleBrowser(t *testing.T) {
 <main class="app-page app-page--reading"></main><aside></aside>
 <script type="module">
 import { render } from '/assets/index.js'
+import { render as settings } from '/assets/settings.js'
 import { renderWidget } from '/assets/widget.js'
 const root=document.querySelector('main')
 const click = name => {
@@ -187,6 +188,35 @@ try {
  check(root.querySelector('[role=checkbox]').disabled)
  check(root.innerText.includes('Clean the microwave'))
  cleanup()
+ const sheet=document.createElement('section')
+ root.replaceChildren(sheet)
+ const leave=settings(sheet,{section:'household'})
+ const [save,restore]=sheet.querySelectorAll('button')
+ const input=sheet.querySelector('input')
+ const message=sheet.querySelector('[role=status]')
+ check(restore.disabled && sheet.scrollWidth<=sheet.clientWidth)
+ let blob
+ HTMLAnchorElement.prototype.click=function(){blob=fetch(this.href).then(r=>r.blob())}
+ async function finish(){
+   for(let i=0;i<300 && save.disabled;i++)await new Promise(r=>setTimeout(r,10))
+   check(!save.disabled)
+ }
+ save.click()
+ await finish()
+ check(blob && message.textContent.includes('Download started'))
+ const transfer=new DataTransfer()
+ transfer.items.add(new File([await blob],'test.json'))
+ input.files=transfer.files
+ input.dispatchEvent(new Event('change'))
+ window.confirm=()=>false
+ restore.click()
+ await finish()
+ check(message.textContent.includes('cancelled'))
+ window.confirm=()=>true
+ restore.click()
+ await finish()
+ check(message.textContent.includes('restored') && restore.disabled)
+ leave()
  document.body.dataset.result='passed'
 } catch(e){document.body.dataset.result=String(e)+' '+e.stack}
 </script>`)
