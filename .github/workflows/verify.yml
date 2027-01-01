@@ -1,25 +1,50 @@
 name: Verify Plus
 on:
   push:
-    branches: [feature/go-zone-cleaning]
+    branches: [main, feature/go-zone-cleaning]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  dependencies:
+  go:
     runs-on: ubuntu-24.04
-    timeout-minutes: 6
+    timeout-minutes: 12
     steps:
-      - name: Resolve Go SQLite dependency checksums in a temporary module
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Format review
+        run: |
+          for f in server/*.go; do echo "FMT:$f:$(gofmt "$f" | gzip -n | base64 -w0)"; done
+      - name: Verify modules and build
+        run: |
+          go version
+          go mod download
+          go mod verify
+          go mod tidy -diff
+          go vet ./...
+          go test -race -v ./...
+          CGO_ENABLED=0 go build -o /tmp/plus ./server
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and restart container
         run: |
           set -eu
-          cd "$RUNNER_TEMP"
-          mkdir plus && cd plus
-          go version
-          go mod init github.com/agreyjay/yuvomi-plus
-          go mod edit -go=1.26.0
-          echo 'package main; import _ "modernc.org/sqlite"; func main(){}' > main.go
-          go get modernc.org/sqlite@latest
-          go mod tidy
-          go mod verify
-          echo MODFILE=$(base64 -w0 go.mod)
-          echo SUMFILE=$(base64 -w0 go.sum)
+          docker compose --env-file .env.example config --quiet
+          docker build -t yuvomi-plus:local .
+          mkdir -p "$RUNNER_TEMP/data"
+          sudo chown 1000:1000 "$RUNNER_TEMP/data"
+          docker run -d --name plus --env-file .env.example --read-only --cap-drop ALL -v "$RUNNER_TEMP/data:/data" yuvomi-plus:local
+          trap 'docker logs plus; docker rm -f plus' EXIT
+          sleep 2
+          docker exec plus /plus health
+          docker restart plus
+          sleep 2
+          docker exec plus /plus health
+          sudo test -s "$RUNNER_TEMP/data/plus.sqlite"
+          sh deploy/package.sh
