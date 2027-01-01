@@ -20,7 +20,7 @@ These instructions apply throughout this repository. Read [README.md](README.md)
 
 **One module, one container, one database, one backup system, with independently organized feature data.**
 
-- Register only Yuvomi Plus (`yuvomi-plus`). Zone Cleaning is its first feature. Add other features only when requested.
+- Register only Yuvomi Plus (`yuvomi-plus`). Zone Cleaning is its first feature. Add other features only when requested. Write installation and release notes for fresh Yuvomi Plus installations. Describe Zone Cleaning only as a feature.
 - Run all features in one companion container. Share session checks, persistence and scheduling where needed. Keep each feature's rules and tests together. Avoid building a plugin framework for hypothetical tools.
 - Store Plus data in one shared SQLite database per household. Give each feature its own table prefix, such as `cleaning_plan` and `cleaning_events` for Zone Cleaning. Choose a storage layout that fits how the feature reads and updates its data.
 - Each feature owns its data validation, schema migrations and backup coverage. When adding or changing persistent data, update the shared backup and restore logic and its tests in the same change.
