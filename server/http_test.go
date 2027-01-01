@@ -113,7 +113,7 @@ func TestModuleBrowser(t *testing.T) {
 	if err != nil {
 		t.Skip("Chrome unavailable")
 	}
-	for _, size := range []string{"780,1688", "1280,900"} {
+	for _, size := range []string{"780,1688", "802,900", "1280,900"} {
 		a := fixture(t)
 		mux := http.NewServeMux()
 		mux.Handle(prefix, a)
@@ -121,7 +121,16 @@ func TestModuleBrowser(t *testing.T) {
 		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			http.SetCookie(w, &http.Cookie{Name: "yuvomi.sid", Value: "admin", Path: "/"})
 			w.Header().Set("Content-Type", "text/html")
-			io.WriteString(w, `<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/assets/style.css"><main></main><aside></aside>
+			io.WriteString(w, `<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/assets/style.css">
+<style>
+ /* Model Yuvomi's column flex shell, sidebar, page measure and body gutters. */
+ body{margin:0}
+ main.app-page{display:flex;flex-direction:column;--page-measure:760px}
+ @media(min-width:760px){main.app-page{margin-left:222px}}
+ .app-page__body{display:flex;flex-direction:column;padding-inline:16px}
+ .page-measure{box-sizing:border-box;width:100%;max-width:var(--page-measure)}
+</style>
+<main class="app-page app-page--reading"></main><aside></aside>
 <script type="module">
 import { render } from '/assets/index.js'
 import { renderWidget } from '/assets/widget.js'
@@ -134,7 +143,15 @@ const click = name => {
 try {
  const cleanup=await render(root)
  const check=condition=>{if(!condition)throw Error("check failed")}
- check(root.scrollWidth<=root.clientWidth)
+ function checkLayout(){
+  const panel=root.querySelector('.zp')
+  const expected=Math.min(760,root.clientWidth-32)
+  check(Math.abs(panel.getBoundingClientRect().width-expected)<1)
+  check(panel.scrollWidth<=panel.clientWidth && root.scrollWidth<=root.clientWidth)
+  const heading=panel.querySelector('h1')
+  check(heading.offsetHeight<2*parseFloat(getComputedStyle(heading).lineHeight))
+ }
+ checkLayout()
  click("One Thing")
  check(root.querySelectorAll('[role=checkbox]').length===1)
  const button=root.querySelector('[role=checkbox]')
@@ -150,6 +167,7 @@ try {
  click("Undo")
  await wait()
  click('Zones')
+ checkLayout()
  click('Zone 2')
  click('Edit zone')
  click('Kitchen')
@@ -164,6 +182,7 @@ try {
  click('Today')
  click('One Thing')
  click('Preview week')
+ checkLayout()
  click('Tuesday')
  check(root.querySelector('[role=checkbox]').disabled)
  check(root.innerText.includes('Clean the microwave'))
