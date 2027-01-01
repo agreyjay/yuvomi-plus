@@ -23,7 +23,7 @@ export function render(container, { section }) {
   status.setAttribute('role', 'status')
   container.replaceChildren(
     element('h3', 'Backup & restore'),
-    element('p', 'Save the Zone Cleaning plan, assignments and full history. Keep the JSON file private.'),
+    element('p', 'Save the Zone Cleaning plan, assignments and full history. Both modules must be enabled. Keep the JSON file private.'),
     download,
     element('p', 'Restore a backup from this household. This replaces all current Yuvomi Plus data.'),
     chooser, restore, status
@@ -49,7 +49,7 @@ export function render(container, { section }) {
       if (!signal.aborted) status.textContent = ({
         400: 'Invalid backup. Choose an unchanged Yuvomi Plus file from this household.',
         401: 'Sign in again.',
-        403: 'Administrator write access is required. Try reopening Settings.',
+        403: 'Check that Yuvomi Plus and Zone Cleaning are enabled and you have administrator write access to both.',
         409: 'Cleaning data changed. Review the current plan and history before trying again.',
         413: 'The backup exceeds the size limit. Check the proxy limit and the 8 MiB module limit.'
       })[error.status] || 'Could not confirm the result. Check Zone Cleaning and the Plus service before retrying.'

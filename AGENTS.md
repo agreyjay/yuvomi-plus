@@ -18,17 +18,17 @@ These instructions apply throughout this repository. Read [README.md](README.md)
 
 ## Architecture
 
-**One module, one container, one database, one backup system, with independently organized feature data.**
+**One product, one repository, one companion container, one SQLite database and one backup system. Each feature registers independently in Yuvomi.**
 
-- Register only Yuvomi Plus (`yuvomi-plus`). Zone Cleaning is its first feature. Add other features only when requested. Write installation and release notes for fresh Yuvomi Plus installations. Describe Zone Cleaning only as a feature.
+- Keep shared administration in Yuvomi Plus (`yuvomi-plus`), with a household settings sheet and no sidebar entry. Zone Cleaning (`zone-cleaning`) owns its sidebar entry and widget. Give each feature its own manifest, permissions, API prefix and installable ZIP. Add features only when requested. Document fresh installs.
 - Run all features in one companion container. Share session checks, persistence and scheduling where needed. Keep each feature's rules and tests together. Avoid building a plugin framework for hypothetical tools.
 - Store Plus data in one shared SQLite database per household. Give each feature its own table prefix, such as `cleaning_plan` and `cleaning_events` for Zone Cleaning. Choose a storage layout that fits how the feature reads and updates its data.
 - Each feature owns its data validation, schema migrations and backup coverage. When adding or changing persistent data, update the shared backup and restore logic and its tests in the same change.
-- Use one administrator-only backup and restore workflow for all Plus features. Validate the entire backup before replacing data. Restore all features in one transaction so a failure leaves the household's existing data intact.
+- Use one administrator-only backup and restore workflow for all Plus features. Require administration and every included feature to be enabled with verified administrator write access. Refuse the entire online operation if any check fails. Validate the entire backup before replacing data. Restore all features in one transaction so a failure leaves the household's existing data intact.
 
 ## Integration and access
 
-- Keep the manifest ID `yuvomi-plus`, permission key `ext:yuvomi-plus` and same-origin API prefix `/api/extensions/yuvomi-plus/` aligned across all features.
+- For each manifest ID, use `ext:<id>` and `/api/extensions/<id>/`. Route each prefix to the same companion. Check the requested module independently. Disabling administration must leave enabled features usable.
 - Resolve the caller on the server through Yuvomi's `GET /api/v1/auth/me` at a configured internal origin. Derive identity and access from the verified response. Never trust a client-supplied actor, role or permission.
 - Enforce feature enablement and permissions on every API route. Restrict household configuration to administrators. Deny writes for read-only users. If identity or authorization cannot be established, deny access and report the failure clearly.
 - Protect cookie-authenticated writes against cross-site requests. Forward credentials only to the configured Yuvomi origin. Keep local network access subject to the same checks.
@@ -53,7 +53,7 @@ Use the checks relevant to the change. Discover commands from the repository's a
 | Change | Cases to cover |
 | --- | --- |
 | Scheduling | Shared rooms, overlapping zones, weekday restrictions, Monday boundaries, leap days, daylight saving changes and per-task intervals |
-| Access | Signed out, read-only, member, administrator, disabled feature and unavailable Yuvomi |
+| Access | Signed out, read-only, member, administrator, independent module switches, wrong API prefix and unavailable Yuvomi |
 | Persistence | Fresh setup, restart, upgrade, retry, simultaneous edits from two clients and preserved completion history |
 | Backup and restore | Round-trip all features together, preserve empty data and history, reject incompatible backups and verify rollback after a partial failure |
 | Interface | Mobile and desktop layouts, keyboard access, empty plan, failed save, reconnect and navigation away |

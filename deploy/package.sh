@@ -1,6 +1,14 @@
 #!/bin/sh
 set -eu
 mkdir -p dist
-rm -f dist/yuvomi-plus.zip
-(cd modules && zip -X ../dist/yuvomi-plus.zip yuvomi-plus/module.json yuvomi-plus/*.js yuvomi-plus/style.css yuvomi-plus/locales/en.json)
-unzip -t dist/yuvomi-plus.zip
+for id in yuvomi-plus zone-cleaning; do
+  rm -f "dist/$id.zip"
+  (
+    cd modules
+    set -- "$id/module.json" "$id"/*.js
+    if [ -f "$id/style.css" ]; then set -- "$@" "$id/style.css"; fi
+    if [ -d "$id/locales" ]; then set -- "$@" "$id"/locales/*.json; fi
+    zip -X "../dist/$id.zip" "$@"
+  )
+  unzip -t "dist/$id.zip"
+done

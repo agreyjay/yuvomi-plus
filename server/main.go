@@ -22,7 +22,12 @@ import (
 	_ "time/tzdata"
 )
 
-const prefix = "/api/extensions/yuvomi-plus/"
+const (
+	adminModule    = "yuvomi-plus"
+	cleaningModule = "zone-cleaning"
+	adminPrefix    = "/api/extensions/" + adminModule + "/"
+	cleaningPrefix = "/api/extensions/" + cleaningModule + "/"
+)
 const csrfCookie = "__Host-plus-csrf"
 
 type identity struct {
@@ -52,7 +57,7 @@ type account struct {
 	Name string `json:"display_name"`
 }
 
-func (a *app) authenticate(r *http.Request) (identity, error) {
+func (a *app) authenticate(r *http.Request, module string) (identity, error) {
 	var who identity
 	cookie, err := r.Cookie("yuvomi.sid")
 	if err != nil {
@@ -103,10 +108,15 @@ func (a *app) authenticate(r *http.Request) (identity, error) {
 	if me.User.ID <= 0 {
 		return who, status(401)
 	}
-	access := me.Permissions.Modules["ext:yuvomi-plus"]
+	access := me.Permissions.Modules["ext:"+module]
 	who.Write = access == "write"
 	who.Admin = who.Write && me.Permissions.Admin
 	if !who.Write && (access != "read" || r.Method == "POST") {
+		return who, status(403)
+	}
+	// The shared archive includes cleaning data. Never give the settings
+	// module implicit access to a disabled or unauthorized feature.
+	if module == adminModule && (!who.Admin || me.Permissions.Modules["ext:"+cleaningModule] != "write") {
 		return who, status(403)
 	}
 	var modules struct {
@@ -118,16 +128,22 @@ func (a *app) authenticate(r *http.Request) (identity, error) {
 	if err = read("modules", &modules); err != nil {
 		return who, err
 	}
-	enabled := false
-	for _, m := range modules.Data {
-		if m.ID == "yuvomi-plus" && m.Status == "enabled" && m.Enabled {
-			enabled = true
+	enabled := func(id string) bool {
+		for _, m := range modules.Data {
+			if m.ID == id && m.Status == "enabled" && m.Enabled {
+				return true
+			}
 		}
+		return false
 	}
-	if !enabled {
+	if !enabled(module) || (module == adminModule && !enabled(cleaningModule)) {
 		return who, status(403)
 	}
 	who.Actor = person{me.User.ID, me.User.Name}
+	if module == adminModule {
+		// Transfers need no household roster.
+		return who, nil
+	}
 	who.Members = []person{who.Actor}
 	if who.Admin || me.Permissions.Modules["family"] != "none" {
 		var roster struct{ Data []account }
@@ -148,7 +164,7 @@ func (a *app) authenticate(r *http.Request) (identity, error) {
 
 func (a *app) handle(r *http.Request) (snapshot, error) {
 	var empty snapshot
-	action := strings.TrimPrefix(r.URL.Path, prefix)
+	action := strings.TrimPrefix(r.URL.Path, cleaningPrefix)
 	if action == r.URL.Path || (action != "state" && action != "completion" && action != "plan") {
 		return empty, status(404)
 	}
@@ -172,7 +188,7 @@ func (a *app) handle(r *http.Request) (snapshot, error) {
 			return empty, status(400)
 		}
 	}
-	who, err := a.authenticate(r)
+	who, err := a.authenticate(r, cleaningModule)
 	if err != nil {
 		return empty, err
 	}
@@ -187,7 +203,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"ok":true}`)
 		return
 	}
-	if r.URL.Path == prefix+"backup" || r.URL.Path == prefix+"restore" {
+	if r.URL.Path == adminPrefix+"backup" || r.URL.Path == adminPrefix+"restore" {
 		if err := a.transfer(w, r); err != nil {
 			writeError(w, err)
 		}

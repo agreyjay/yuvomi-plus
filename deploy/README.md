@@ -1,17 +1,17 @@
 # Install Yuvomi Plus on Unraid
 
-Use a test household first. The Unraid template works with an independent Nginx Proxy Manager (NPM) host. Keep the existing Yuvomi proxy host and add one custom location for Plus. No additional hostname or public DNS entry is needed.
+Use a test household first. The Unraid template works with an independent Nginx Proxy Manager (NPM) host. Keep the existing Yuvomi proxy host and add two custom locations for Plus. No additional hostname or public DNS entry is needed.
 
 These examples use `192.0.2.10` for Unraid and `yuvomi.example.test` for the private HTTPS site. Substitute your own addresses. Choose **one** deployment method.
 
-| Method | NPM forwards the Plus path to | Network requirement |
+| Method | NPM forwards both paths to | Network requirement |
 | --- | --- | --- |
 | Unraid Docker tab (default) | `192.0.2.10:3334` | NPM can reach the Unraid private address |
 | Docker Compose (alternative) | `yuvomi-plus:8080` | NPM and Plus share a user-defined Docker network |
 
 ## 1. Build the local image
 
-From the Unraid terminal, use a temporary checkout for the build. Build the companion and install the module from the same checkout. The example uses `main`. To test a pull request, substitute its branch name for `main`. Keep the source directory separate from the persistent SQLite data.
+From the Unraid terminal, use a temporary checkout for the build. Build the companion and install both modules from the same checkout. The example uses `main`. To test a pull request, substitute its branch name for `main`. Keep the source directory separate from the persistent SQLite data.
 
 ```sh
 git clone --branch main --single-branch https://github.com/agreyjay/yuvomi-plus.git /tmp/yuvomi-plus
@@ -61,34 +61,42 @@ docker compose ps
 
 ## 3. Route the API in Nginx Proxy Manager
 
-Edit the existing private HTTPS proxy host for Yuvomi. Keep its main destination unchanged. Under **Custom Locations**, add one entry using the column for your deployment.
+Edit the existing private HTTPS proxy host for Yuvomi. Keep its main destination unchanged. Under **Custom Locations**, add two entries using the column for your deployment.
 
 | Field | Unraid Bridge | Shared network Compose |
 | --- | --- | --- |
-| Location | `/api/extensions/yuvomi-plus/` | `/api/extensions/yuvomi-plus/` |
+| Administration location | `/api/extensions/yuvomi-plus/` | `/api/extensions/yuvomi-plus/` |
+| Zone Cleaning location | `/api/extensions/zone-cleaning/` | `/api/extensions/zone-cleaning/` |
 | Scheme | `http` | `http` |
 | Forward Hostname / IP | `192.0.2.10` | `yuvomi-plus` |
 | Forward Port | `3334` or your chosen host port | `8080` |
 
-Preserve the entire request path, Origin, cookies, Set-Cookie and both X-Plus-CSRF and X-Plus-Version headers. Allow HEAD for backup metadata and POST uploads up to 8 MiB for restore. Use no rewrite or cache. Retain the same private access restrictions on the custom location. If NPM uses an access list, verify it actually applies to this location. Keep all other requests, including module assets and login, routed to Yuvomi.
+Preserve the entire request path, Origin, cookies, Set-Cookie and both X-Plus-CSRF and X-Plus-Version headers. Allow HEAD for backup metadata and POST uploads up to 8 MiB for restore. Use no rewrite or cache. Retain the same private access restrictions on both locations. If NPM uses an access list, verify it applies to both locations. Keep all other requests, including module assets and login, routed to Yuvomi.
 
-Direct IP access to the Yuvomi port bypasses this location. Use the HTTPS hostname for Plus.
+Direct IP access to the Yuvomi port bypasses these locations. Use the HTTPS hostname for Plus.
 
-## 4. Install the interface
+## 4. Install both modules
 
-- **GitHub install** — With web installation enabled, use Add custom module and paste the GitHub URL of the matching branch or tag. For a build from main use `https://github.com/agreyjay/yuvomi-plus/tree/main/modules/yuvomi-plus`. The module installer copies only the interface. Build the server from the same revision.
-- **Folder install** — Copy `modules/yuvomi-plus` into Yuvomi's mounted Modules directory, usually `/mnt/user/appdata/yuvomi/modules/`. The manifest should be at `modules/yuvomi-plus/module.json`. Keep the files readable by Yuvomi.
-- **ZIP install** — Use the GitHub source archive directly for this build. Yuvomi v2.104.0 discovers the single module.json inside it and copies only the module folder. Alternatively, run `sh deploy/package.sh` and use the smaller `dist/yuvomi-plus.zip`. With web installation enabled, upload the ZIP under Settings → Modules → Add custom module. The Yuvomi environment switch is `MODULES_ALLOW_WEB_INSTALL=true`. Folder installs work without that switch.
+Choose one method below. Each module has its own manifest. Use the same revision as the companion. For GitHub or ZIP installation, enable `MODULES_ALLOW_WEB_INSTALL=true` in Yuvomi and use **Settings → Modules → Add custom module** once per module.
 
-Use one method. Review and enable Yuvomi Plus under Active modules. Set the household role permissions, then add Cleaning today to the dashboard if desired. Open Yuvomi Plus from the sidebar on the HTTPS site.
+| Module | Repository folder | ZIP |
+| --- | --- | --- |
+| Yuvomi Plus | `modules/yuvomi-plus` | `dist/yuvomi-plus.zip` |
+| Zone Cleaning | `modules/zone-cleaning` | `dist/zone-cleaning.zip` |
+
+- **GitHub**. For a build from main, paste each folder URL separately. Use [Yuvomi Plus](https://github.com/agreyjay/yuvomi-plus/tree/main/modules/yuvomi-plus) and [Zone Cleaning](https://github.com/agreyjay/yuvomi-plus/tree/main/modules/zone-cleaning). For another branch or tag, use that revision's folder URLs.
+- **ZIP**. Run `sh deploy/package.sh` in the checkout with zip and unzip installed. Upload the two archives separately.
+- **Folder**. Copy both module folders into Yuvomi's mounted Modules directory, usually `/mnt/user/appdata/yuvomi/modules/`. Each folder must contain its own readable `module.json`. This method works with web installation disabled.
+
+Review and enable both entries under **Settings → Modules → Active modules**. Configure household role permissions separately. Grant Zone Cleaning access to participating members and reserve Yuvomi Plus administration for administrators. Add **Cleaning today** to the dashboard if desired.
 
 ## Acceptance checks
 
-1. Verify a signed-out request to the private HTTPS path `/api/extensions/yuvomi-plus/state` returns 401 once past any proxy access controls. A 404 or HTML page suggests the prefix is being stripped or sent to Yuvomi. A 502 suggests a network or container issue.
-2. Sign in as an administrator. Open Yuvomi Plus in the sidebar and verify Zone Cleaning shows seven starter zones. Confirm Backup & Restore appears under Settings → Modules → Yuvomi Plus for an administrator with write access. Verify mobile width, keyboard navigation, light and dark themes, and widget navigation.
+1. From a signed-out session on the private HTTPS site, check that GET requests to `/api/extensions/zone-cleaning/state` and `/api/extensions/yuvomi-plus/backup` each return 401 after proxy access controls. A 404 or HTML page suggests an incorrect location or path rewrite. A 502 suggests a connectivity issue.
+2. Sign in as an administrator with write access to both modules. Open **Zone Cleaning** in the sidebar and verify the seven starter zones. Confirm **Backup & Restore** appears under **Settings → Modules → Yuvomi Plus**. Yuvomi Plus has no sidebar item. Verify mobile width, keyboard navigation, light and dark themes, and widget navigation.
 3. Assign one room to two zones on the same weekday. Set a task to every other week. Use Preview week to check placement, then return to Today.
 4. Use separate household accounts to finish different tasks. Refresh both pages. Check attribution, read-only restrictions and undo. If writes return 403, check module permissions, the exact origin and secure cookies.
-5. Recreate the Plus container with the same mount. Confirm edits and history persist. Disable the module and verify the API refuses access. Enable it again and check the saved plan.
+5. Recreate the Plus container with the same mount. Confirm edits and history persist. Disable Yuvomi Plus and verify Zone Cleaning still works while transfers are refused. Re-enable Yuvomi Plus, then disable Zone Cleaning and verify its data and online transfers are inaccessible. Re-enable both and check the saved plan.
 6. In a disposable test household, download a JSON backup. Rename a room and complete a task. Restore the file, reopen Yuvomi Plus and confirm the original room name and history are back.
 
 ## Backup and recovery
@@ -97,12 +105,12 @@ The companion stores its SQLite database at `/data/plus.sqlite`. With the defaul
 
 ### JSON backup for testing
 
-Use [Backup & Restore](../README.md#yuvomi-plus-backup-and-restore) to save and replace Plus data in the same household. The service stays running. The file limit is 8 MiB.
+Use [Backup & Restore](../README.md#yuvomi-plus-backup-and-restore) to save and replace Plus data in the same household. Both modules must be enabled and the administrator needs write access to both. The service stays running. The file limit is 8 MiB.
 
 ### Offline backup and recovery
 
-Stop Plus before copying the complete Plus data directory, including any SQLite side files. Keep backups private. Record the source commit and save the matching module folder, configuration and image. Yuvomi's own backup does not cover Plus.
+Stop Plus before copying the complete Plus data directory, including any SQLite side files. Keep backups private. Record the source commit and save the matching module folders, configuration and image. Yuvomi's own backup does not cover Plus.
 
-To recover from a backup, stop Plus, preserve the failed directory separately, restore the matching backup into an empty directory with the original permissions, and start the matching companion image and module together. Verify the plan and history.
+To recover from a backup, stop Plus, preserve the failed directory separately, restore the matching backup into an empty directory with the original permissions, and start the matching companion image and both modules together. Verify the plan and history.
 
-To remove the integration, disable the module, remove its NPM location and stop the companion. Retain the data directory for recovery.
+To remove the integration, disable both modules, remove both NPM locations and stop the companion. Retain the data directory for recovery.

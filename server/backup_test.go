@@ -10,9 +10,10 @@ import (
 func TestBackup(t *testing.T) {
 	a := fixture(t)
 	var csrf, version string
+
 	call := func(user, method, action string, body []byte, want int) []byte {
 		t.Helper()
-		r := httptest.NewRequest(method, prefix+action, bytes.NewReader(body))
+		r := httptest.NewRequest(method, adminPrefix+action, bytes.NewReader(body))
 		if user != "" {
 			r.Header.Set("Cookie", "yuvomi.sid="+user+"; "+csrfCookie+"="+csrf)
 		}
@@ -31,21 +32,31 @@ func TestBackup(t *testing.T) {
 		}
 		return w.Body.Bytes()
 	}
-	for user, code := range map[string]int{"": 401, "reader": 403, "member": 403, "disabled": 403, "offline": 503} {
+	for user, code := range map[string]int{
+		"": 401, "offline": 503, "reader": 403, "member": 403,
+		"disabled": 403, "plus-off": 403, "cleaning-only": 403,
+		"plus-only": 403, "plus-reader": 403, "cleaning-reader": 403,
+	} {
+		call(user, "HEAD", "backup", nil, code)
 		call(user, "GET", "backup", nil, code)
 	}
 	get := func() []byte { return call("admin", "GET", "backup", nil, 200) }
 	restore := func(b []byte, code int) { call("admin", "POST", "restore", b, code) }
 	restore(nil, 403)
 	original := get()
-	member := httptest.NewRequest("GET", prefix+"state", nil)
-	member.Header.Set("Cookie", "yuvomi.sid=member")
-	who, err := a.authenticate(member)
-	if err != nil {
-		t.Fatal(err)
+	// A valid session and CSRF token from the cleaning page must not
+	// authorize a restore without full access to both modules.
+	for _, user := range []string{"member", "plus-off", "cleaning-only", "plus-reader", "cleaning-reader"} {
+		r := httptest.NewRequest("GET", cleaningPrefix+"state", nil)
+		r.Header.Set("Cookie", "yuvomi.sid="+user)
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		if w.Code != 200 {
+			t.Fatal(user, w.Code)
+		}
+		csrf = w.Result().Cookies()[0].Value
+		call(user, "POST", "restore", original, 403)
 	}
-	csrf = who.CSRF
-	call("member", "POST", "restore", original, 403)
 	original = get()
 	if bytes.Contains(original, []byte(csrf)) || bytes.Contains(original, []byte("private@example")) {
 		t.Fatal("unexpected credentials or roster")
@@ -77,7 +88,7 @@ func TestBackup(t *testing.T) {
 		t.Fatal("failed restore changed data")
 	}
 	call("admin", "HEAD", "backup", nil, 200)
-	if _, err = apply(a.db, 0, editor(), "plan", change{Revision: 1, plan: plan{Rooms: []room{}, Zones: []zone{}}}); err != nil {
+	if _, err := apply(a.db, 0, editor(), "plan", change{Revision: 1, plan: plan{Rooms: []room{}, Zones: []zone{}}}); err != nil {
 		t.Fatal(err)
 	}
 	empty := get()

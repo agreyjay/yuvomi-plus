@@ -1,8 +1,13 @@
 # Yuvomi Plus
 
-Yuvomi Plus is one [Yuvomi](https://github.com/ulsklyc/yuvomi) module with one companion container. Open **Yuvomi Plus** in the sidebar to use **Zone Cleaning**, its first feature.
+Yuvomi Plus adds household tools to [Yuvomi](https://github.com/ulsklyc/yuvomi). Install two modules and run one shared companion.
 
-**0.5.0 · Development build.** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and module against your installation. Build the companion locally. No image has been published.
+| Module | Where to find it | Purpose |
+| --- | --- | --- |
+| Zone Cleaning | Sidebar → Zone Cleaning | Shared checklists, scheduling, history and the Cleaning today widget |
+| Yuvomi Plus | Settings → Modules → Yuvomi Plus | Administrator backup and restore for the household |
+
+**0.6.0 · Development build.** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and both modules against your installation. Build the companion locally. No image has been published.
 
 [Installation and recovery](deploy/README.md) · [Yuvomi extension contract](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md)
 
@@ -29,7 +34,7 @@ A room inherits the union of its zones' weekdays. An empty task weekday selectio
 
 ## Yuvomi Plus backup and restore
 
-With Yuvomi Plus enabled, an administrator with write access can open **Settings → Modules → Yuvomi Plus → For the household**. The direct path is `/settings/modules/ext/yuvomi-plus`.
+Enable both modules and sign in as an administrator with write access to both. Open **Settings → Modules → Yuvomi Plus → For the household**. The direct path is `/settings/modules/ext/yuvomi-plus`.
 
 1. Choose **Download backup** before testing. Keep the unencrypted JSON file private.
 2. Make your test changes.
@@ -41,7 +46,7 @@ Restore replaces all Plus data in one transaction. Changes made while confirming
 
 ## Architecture
 
-**One module, one container, one database, one backup system, with independently organized feature data.**
+**One product, one repository, one companion container, one SQLite database and one backup system. Each feature registers independently in Yuvomi.**
 
 Each household has one SQLite database at `/data/plus.sqlite` in the companion container. Each feature owns its tables and contributes its data to the shared backup.
 
@@ -50,9 +55,14 @@ Each household has one SQLite database at `/data/plus.sqlite` in the companion c
 | `cleaning_plan` | One revisioned JSON document containing zones, rooms, tasks, assignments and schedules |
 | `cleaning_events` | One row per completion or undo, including the household day, task, room and person |
 
-Yuvomi Plus has one module ID (`yuvomi-plus`), one permission key (`ext:yuvomi-plus`) and one enable switch. Disabling it blocks access to all Plus features and settings while preserving the companion data directory.
+Each module has its own permissions and enable switch. Disabling Yuvomi Plus hides the settings sheet and blocks online backup and restore. Zone Cleaning continues to work. Disabling Zone Cleaning blocks its API and online transfers of its data. Both switches preserve stored records.
 
-The browser sends same-origin requests to `/api/extensions/yuvomi-plus/`. The proxy routes this prefix to Plus. The service checks the session, permissions and enabled module list against Yuvomi on each request. A session-bound cookie/header pair and HTTPS origin check protect writes. Only Yuvomi admins with write access can change the plan. Members with write access can complete any due task. Assignment guides the Mine filter.
+| Module ID | Permission | Same-origin API prefix |
+| --- | --- | --- |
+| `yuvomi-plus` | `ext:yuvomi-plus` | `/api/extensions/yuvomi-plus/` |
+| `zone-cleaning` | `ext:zone-cleaning` | `/api/extensions/zone-cleaning/` |
+
+The proxy routes both prefixes to the same companion. The service checks the session, permissions and enabled module list against Yuvomi on each request. A session-bound cookie/header pair and HTTPS origin check protect writes. Only Yuvomi admins with write access can change the plan. Members with write access can complete any due task. Assignment guides the Mine filter.
 
 A Go 1.26 service uses the standard HTTP library and a pure-Go SQLite driver. It calculates the current week and the next four weeks in the household time zone. Today, the dashboard, preview and completion API use that same schedule. The plan uses a revision to detect conflicting edits. Per-task events protect independent completions and retries. A stale save prompts a reload. Check the latest version before reapplying edits. Visible pages refresh every 30 seconds and on focus, except during editing.
 
@@ -70,9 +80,9 @@ sh deploy/package.sh
 docker build -t yuvomi-plus:local .
 ```
 
-The module archive is written to `dist/yuvomi-plus.zip`. Use the matching service from the same commit. To run the service outside Docker, set `TZ`, `PUBLIC_ORIGIN`, `YUVOMI_URL` and an absolute writable `DATA_FILE`, then run `go run ./server`. Keep port 8080 private to the proxy. Use disposable test data.
+Packaging produces `dist/yuvomi-plus.zip` and `dist/zone-cleaning.zip`. Install each ZIP separately. Use the matching service from the same commit. To run the service outside Docker, set `TZ`, `PUBLIC_ORIGIN`, `YUVOMI_URL` and an absolute writable `DATA_FILE`, then run `go run ./server`. Keep port 8080 private to the proxy. Use disposable test data.
 
-Tests use temporary SQLite databases and a local HTTP fixture standing in for Yuvomi. They cover weekday boundaries, shared rooms, concurrent writes, authorization, retries, restart and backup restoration. The browser test uses the real module and dashboard against the fixture and skips when google-chrome is absent. The [deployment checklist](deploy/README.md#acceptance-checks) covers checks that need real infrastructure.
+Tests use temporary SQLite databases and a local HTTP fixture standing in for Yuvomi. They cover weekday boundaries, shared rooms, concurrent writes, authorization, retries, restart and backup restoration. The browser test uses both modules and the dashboard widget against the fixture and skips when google-chrome is absent. The [deployment checklist](deploy/README.md#acceptance-checks) covers checks that need real infrastructure.
 
 ## Project resources
 
