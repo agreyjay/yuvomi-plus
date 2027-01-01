@@ -44,7 +44,9 @@ jobs:
         run: |
           set -eu
           docker compose --env-file .env.example config --quiet
-          docker build -t yuvomi-plus:local .
+          docker build -t yuvomi-plus:local \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
           mkdir -p "$RUNNER_TEMP/data"
           sudo chown 1000:1000 "$RUNNER_TEMP/data"
           docker run -d --name plus --env-file .env.example --read-only --cap-drop ALL -v "$RUNNER_TEMP/data:/data" yuvomi-plus:local
@@ -56,3 +58,48 @@ jobs:
           docker exec plus /plus health
           sudo test -s "$RUNNER_TEMP/data/plus.sqlite"
           sh deploy/package.sh
+      - name: Save the tested image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save -o "$RUNNER_TEMP/plus.tar" yuvomi-plus:local
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: companion
+          path: ${{ runner.temp }}/plus.tar
+          retention-days: 1
+          overwrite: true
+          if-no-files-found: error
+
+  publish:
+    needs: [go, docker]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: ghcr-yuvomi-plus
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: companion
+          path: ${{ runner.temp }}
+      - name: Publish the tested companion to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker load -i "$RUNNER_TEMP/plus.tar"
+          revision=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' yuvomi-plus:local)
+          test "$revision" = "$GITHUB_SHA"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker tag yuvomi-plus:local "$image:sha-$GITHUB_SHA"
+          docker push "$image:sha-$GITHUB_SHA"
+          # A slower build or a rerun must never roll latest back.
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$head_sha" == "$GITHUB_SHA" ]]; then
+            docker tag yuvomi-plus:local "$image:latest"
+            docker push "$image:latest"
+          fi
