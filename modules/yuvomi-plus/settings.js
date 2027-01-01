@@ -66,7 +66,8 @@ export function render(container, { section }) {
   const status = element('p', 'yp-status')
   status.setAttribute('role', 'status')
   panel.append(saveRow, restoreRow, status)
-  container.replaceChildren(style, panel)
+  const updates = updatePanel(signal)
+  container.replaceChildren(style, panel, updates)
 
   function selectionError(selected) {
     if (!selected.size) return 'This file is empty. Choose a backup from this household.'
@@ -149,6 +150,92 @@ export function render(container, { section }) {
   return () => {
     controller.abort()
     style.remove()
+    updates.remove()
     panel.remove()
   }
+}
+
+const modules = { 'yuvomi-plus': 'Yuvomi Plus', 'zone-cleaning': 'Zone Cleaning' }
+
+function versionStatus(installed, latest) {
+  if (!latest) return 'Check failed'
+  if (installed === null) return 'Not installed'
+  if (!/^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$/.test(installed)) return 'Unknown version'
+  const local = installed.split('.').map(Number)
+  const remote = latest.split('.').map(Number)
+  for (let i = 0; i < 3; i++) {
+    if (local[i] < remote[i]) return 'Update available'
+    if (local[i] > remote[i]) return 'Installed is newer'
+  }
+  return 'Current'
+}
+
+function updatePanel(signal) {
+  const panel = element('div', 'yp-backup yp-updates')
+  const header = sectionRow('Module updates',
+    'Compare installed versions with the main branch on GitHub. Nothing is installed automatically.',
+    'M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14 4l2-2m0 5v-5h-5')
+  const check = element('button', 'yp-action', 'Check for updates')
+  check.type = 'button'
+  header.append(check)
+  const results = element('div', 'yp-results')
+  const status = element('p', 'yp-status')
+  status.setAttribute('role', 'status')
+  panel.append(header, results, status)
+
+  function row(id, { installed, latest }) {
+    const item = element('div', 'yp-module')
+    const text = element('div', '')
+    const state = versionStatus(installed, latest)
+    const badge = element('span', 'yp-state', state)
+    if (state === 'Update available') badge.classList.add('yp-available')
+    const version = installed === null ? '—' : installed || 'Unknown'
+    text.append(element('strong', '', modules[id]), badge,
+      element('p', '', 'Installed '+version+'  ·  Latest '+(latest || 'Unavailable')))
+    const url = 'https://github.com/agreyjay/yuvomi-plus/tree/main/modules/' + id
+    const copy = element('button', 'yp-action yp-copy', 'Copy install URL')
+    copy.type = 'button'
+    copy.setAttribute('aria-label', 'Copy install URL for ' + modules[id])
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(url)
+        status.textContent = modules[id] + ' URL copied. Paste it in Settings → Modules → Add custom module, review the version and re-enable after replacement.'
+      } catch {
+        const field = element('input', 'yp-url')
+        field.readOnly = true
+        field.value = url
+        field.setAttribute('aria-label', modules[id] + ' install URL')
+        status.replaceChildren('Copy the selected URL manually.', field)
+        field.focus()
+        field.select()
+      }
+    }
+    item.append(text, copy)
+    return item
+  }
+
+  check.onclick = async () => {
+    check.disabled = true
+    results.replaceChildren()
+    status.textContent = 'Checking GitHub…'
+    try {
+      const response = await fetch(base + 'updates', { signal, cache: 'no-store', redirect: 'error' })
+      if (!response.ok) throw response
+      const versions = await response.json()
+      const ids = Object.keys(modules)
+      results.replaceChildren(...ids.map(id => row(id, versions[id])))
+      status.textContent = ids.some(id => !versions[id].latest)
+        ? 'Some versions were unavailable. Check the companion’s connection to GitHub and retry.'
+        : 'Check complete. To install, paste a copied URL in Settings → Modules → Add custom module. Review the version and re-enable after replacement.'
+    } catch (error) {
+      if (!signal.aborted) status.textContent = ({
+        401: 'Sign in again to check for updates.',
+        403: 'An administrator with Yuvomi Plus write access is required.',
+        404: 'Update the Yuvomi Plus companion to enable version checks.'
+      })[error.status] || 'Could not check versions. Check the Plus service and retry.'
+    } finally {
+      check.disabled = false
+    }
+  }
+  return panel
 }

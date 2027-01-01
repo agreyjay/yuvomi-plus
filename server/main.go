@@ -31,11 +31,12 @@ const (
 const csrfCookie = "__Host-plus-csrf"
 
 type identity struct {
-	Actor   person   `json:"actor"`
-	Members []person `json:"members"`
-	Admin   bool     `json:"admin"`
-	Write   bool     `json:"write"`
-	CSRF    string   `json:"csrf"`
+	installed map[string]string
+	Actor     person   `json:"actor"`
+	Members   []person `json:"members"`
+	Admin     bool     `json:"admin"`
+	Write     bool     `json:"write"`
+	CSRF      string   `json:"csrf"`
 }
 type app struct {
 	db               *sql.DB
@@ -116,13 +117,14 @@ func (a *app) authenticate(r *http.Request, module string) (identity, error) {
 	}
 	// The shared archive includes cleaning data. Never give the settings
 	// module implicit access to a disabled or unauthorized feature.
-	if module == adminModule && (!who.Admin || me.Permissions.Modules["ext:"+cleaningModule] != "write") {
+	checking := module == adminModule && r.URL.Path == adminPrefix+"updates"
+	if module == adminModule && (!who.Admin || !checking && me.Permissions.Modules["ext:"+cleaningModule] != "write") {
 		return who, status(403)
 	}
 	var modules struct {
 		Data []struct {
-			ID, Status string
-			Enabled    bool
+			ID, Status, Version string
+			Enabled             bool
 		}
 	}
 	if err = read("modules", &modules); err != nil {
@@ -136,12 +138,17 @@ func (a *app) authenticate(r *http.Request, module string) (identity, error) {
 		}
 		return false
 	}
-	if !enabled(module) || (module == adminModule && !enabled(cleaningModule)) {
+	if !enabled(module) || (module == adminModule && !checking && !enabled(cleaningModule)) {
 		return who, status(403)
 	}
 	who.Actor = person{me.User.ID, me.User.Name}
 	if module == adminModule {
-		// Transfers need no household roster.
+		if checking {
+			who.installed = make(map[string]string)
+			for _, m := range modules.Data {
+				who.installed[m.ID] = m.Version
+			}
+		}
 		return who, nil
 	}
 	who.Members = []person{who.Actor}
@@ -201,6 +208,12 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if r.URL.Path == "/health" && r.Method == "GET" {
 		io.WriteString(w, `{"ok":true}`)
+		return
+	}
+	if r.URL.Path == adminPrefix+"updates" {
+		if err := a.updates(w, r); err != nil {
+			writeError(w, err)
+		}
 		return
 	}
 	if r.URL.Path == adminPrefix+"backup" || r.URL.Path == adminPrefix+"restore" {
