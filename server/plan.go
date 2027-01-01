@@ -15,8 +15,9 @@ type person struct {
 	Name string `json:"name"`
 }
 type plan struct {
-	Zones []zone `json:"zones"`
-	Rooms []room `json:"rooms"`
+	Zones    []zone    `json:"zones"`
+	Rooms    []room    `json:"rooms"`
+	Routines []routine `json:"routines,omitempty"`
 }
 type zone struct {
 	ID    string   `json:"id"`
@@ -124,7 +125,10 @@ func (p plan) validate(previous plan, members []person, week int) bool {
 	}
 	rooms := map[string]bool{}
 	weekday := func(d int) bool { return d >= 0 && d < 7 }
-	count := 0
+	count := len(p.Routines)
+	if count > 2000 {
+		return false
+	}
 	for _, r := range p.Rooms {
 		count += len(r.Tasks)
 		if !valid(r.ID, r.Name) || r.Tasks == nil || count > 2000 {
@@ -134,7 +138,7 @@ func (p plan) validate(previous plan, members []person, week int) bool {
 		for i := range r.Tasks {
 			t := &r.Tasks[i]
 			prior := old[t.ID]
-			if !valid(t.ID, t.Name) || t.Every < 1 || t.Every > 4 || !unique(t.Days, weekday) || utf8.RuneCountInString(t.Notes) > 2000 {
+			if strings.HasPrefix(t.ID, "routine-") || !valid(t.ID, t.Name) || t.Every < 1 || t.Every > 4 || !unique(t.Days, weekday) || utf8.RuneCountInString(t.Notes) > 2000 {
 				return false
 			}
 			if !unique(t.People, func(id int) bool { return known[id] || slices.Contains(prior.People, id) }) {
@@ -144,6 +148,19 @@ func (p plan) validate(previous plan, members []person, week int) bool {
 			if t.Every == prior.Every {
 				t.Anchor = prior.Anchor
 			}
+		}
+	}
+	oldPeople := map[string][]int{}
+	for _, r := range previous.Routines {
+		oldPeople[r.ID] = r.People
+	}
+	for _, r := range p.Routines {
+		if !strings.HasPrefix(r.ID, "routine-") || !valid(r.ID, r.Name) || utf8.RuneCountInString(r.Notes) > 2000 ||
+			(r.Room != "" && !rooms[r.Room]) || (r.Frequency != "weekly" && monthsPerPeriod[r.Frequency] == 0) {
+			return false
+		}
+		if !unique(r.People, func(id int) bool { return id > 0 && (known[id] || slices.Contains(oldPeople[r.ID], id)) }) {
+			return false
 		}
 	}
 	for _, z := range p.Zones {

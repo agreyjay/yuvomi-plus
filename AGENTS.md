@@ -12,7 +12,7 @@ These instructions apply throughout this repository. Read [README.md](README.md)
 ## Project boundaries
 
 - Use Go for the companion service. Keep the browser module compatible with Yuvomi's native extension loader. Use GitHub-hosted runners for CI.
-- Zone Cleaning uses weekday assignments, optional task restrictions and one-to-four-week intervals. Keep times, countdowns and calendar integration out of this module.
+- Zone Cleaning uses weekday assignments, optional task restrictions and one-to-four-week intervals. Routines use household calendar periods independently of zone weekdays. Keep times, countdowns and calendar integration out of this module.
 - Preserve Yuvomi upgrades. Use the [extension contract for the target version](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md) and documented APIs. Never patch Yuvomi core, open its database or hide Plus data in unrelated modules.
 - Keep deployment details configurable. Use fictional hosts and sample data in examples. Keep credentials, session cookies, household data, database files and local environment files out of Git and logs.
 
@@ -52,7 +52,7 @@ Use the checks relevant to the change. Discover commands from the repository's a
 
 | Change | Cases to cover |
 | --- | --- |
-| Scheduling | Shared rooms, overlapping zones, weekday restrictions, Monday boundaries, leap days, daylight saving changes and per-task intervals |
+| Scheduling | Shared rooms, overlapping zones, weekday restrictions, Monday boundaries, leap days, daylight saving changes, per-task intervals and routine period boundaries |
 | Access | Signed out, read-only, member, administrator, independent module switches, wrong API prefix and unavailable Yuvomi |
 | Persistence | Fresh setup, restart, upgrade, retry, simultaneous edits from two clients and preserved completion history |
 | Backup and restore | Round-trip all features together, preserve empty data and history, reject incompatible backups and verify rollback after a partial failure |

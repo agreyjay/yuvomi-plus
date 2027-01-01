@@ -3,10 +3,16 @@ import { schedule } from './schedule.js'
 
 const days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
 const colors=['#cd4463','#cd6623','#a47710','#21875e','#3977cc','#7254c8','#b34296']
+const frequencies={weekly:'Weekly',monthly:'Monthly',quarterly:'Quarterly',semiannual:'Semiannual',annual:'Annual'}
+const periods={weekly:'Monday through Sunday',monthly:'Each calendar month',quarterly:'Jan–Mar, Apr–Jun, Jul–Sep and Oct–Dec',semiannual:'Jan–Jun and Jul–Dec',annual:'January through December'}
+const dates=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'})
+// Match the companion's household day zero, Monday 1970-01-05.
+const dateLabel=day=>dates.format(new Date(Date.UTC(1970,0,5+day)))
 const id=()=>crypto.randomUUID()
 
 export async function render(container,context={}){
  let reading=null,data,back=null,day,actor,people=[],busy=false,stopped=false
+ let routinesOpen=false
  let tab='Today',one=false,mine=false,preview=false,detail=null
  const week=()=>Math.floor(day/7)
  const localDay=()=>data.day
@@ -34,7 +40,7 @@ export async function render(container,context={}){
  const inherited=r=>[...new Set(zones(r).flatMap(z=>z.days))].sort()
  const names=list=>list.length===7?'Every day':list.length?list.map(d=>list.length===1?days[d]:days[d].slice(0,3)).join(' · '):'Unscheduled'
  function save(){
-  return sync('plan',{zones:data.zones,rooms:data.rooms})
+  return sync('plan',{zones:data.zones,rooms:data.rooms,routines:data.routines||[]})
  }
  function failure(status,writing){
   root.replaceChildren()
@@ -99,7 +105,7 @@ export async function render(container,context={}){
   return sync('completion',{task,complete,expected:data.versions[task]??0})
  }
  function toggle({t,done}){return completion(t.id,!done)}
- function change(page,object=null){back=page==='Zones'&&room(object)?detail:null;tab=page;detail=object;draw()}
+ function change(page,object=null){if(page!=='Today')preview=false;back=page==='Zones'&&room(object)?detail:null;tab=page;detail=object;draw()}
  function draw(){
   if(!preview)day=localDay()
   root.replaceChildren()
@@ -107,8 +113,9 @@ export async function render(container,context={}){
   el(head,'h1','','Zone Cleaning')
   hint(head,data.actor.name+(data.write?'':' · Read only'))
   const nav=div(root,'nav')
-  for(const name of ['Today','Zones','History'])btn(nav,name,()=>change(name),tab===name?'on':'').setAttribute('aria-pressed',String(tab===name))
-  if(tab==='Today')today()
+  for(const name of ['Today','Zones','Routines','History'])btn(nav,name,()=>change(name),tab===name?'on':'').setAttribute('aria-pressed',String(tab===name))
+  if(tab==='Today'){today();if(!preview)outstandingRoutines()}
+  if(tab==='Routines')routines()
   if(tab==='Zones')manage()
   if(tab==='History')history()
   const foot=div(root,'foot')
@@ -123,7 +130,7 @@ export async function render(container,context={}){
   div(meta,'eyebrow',preview?'SCHEDULE PREVIEW  /  WEEK +'+(week()-Math.floor(localDay()/7)):'TODAY')
   btn(meta,preview?'Back to today':'Preview week',()=>{preview=!preview;day=localDay();draw()},'glass')
   el(hero,'h2','',days[day%7])
-  div(hero,'summary',list.length?done+' of '+list.length+' tasks complete':'No tasks scheduled')
+  div(hero,'summary',list.length?done+' of '+list.length+' zone tasks complete':'No zone tasks scheduled')
   const bar=div(hero,'bar');div(bar).style.width=(list.length?done/list.length*100:0)+'%'
   if(preview){
    const box=div(root,'panel')
@@ -141,7 +148,7 @@ export async function render(container,context={}){
   const visible=one?list.filter(x=>!x.done).slice(0,1):list
   if(!visible.length){
    const empty=div(root,'panel')
-   el(empty,'h3','',list.length?'All caught up!':'Nothing on this list')
+   el(empty,'h3','',list.length?'Zone tasks complete!':'No zone tasks on this list')
    hint(empty,mine?'Mine includes unassigned tasks and your own.':'You can adjust weekdays in Zones.')
    btn(empty,'View zones',()=>change('Zones'),'link')
   }
@@ -166,6 +173,65 @@ export async function render(container,context={}){
   if(one&&!preview){
    const last=data.log.slice().reverse().find(e=>e.actor===actor&&list.some(x=>x.done===e))
    if(last&&mayUndo(last))btn(root,'Undo last completion',()=>completion(last.task,false),'link')
+  }
+ }
+ function routineRow(card,r,compact=false){
+  const state=data.routineStatus[r.id]
+  const row=div(card,'row routine')
+  const b=btn(row,'',()=>completion(r.id,!state.done),'check grow'+(state.done?' complete':''),r.name)
+  const event=state.done&&state.last===localDay()&&data.log.find(e=>e.day===localDay()&&e.task===r.id)
+  b.disabled=!data.write||(state.done&&(!event||!mayUndo(event)))
+  b.setAttribute('role','checkbox')
+  b.setAttribute('aria-checked',String(state.done))
+  el(b,'span','box',state.done?'✓':'')
+  const body=el(b,'span','grow')
+  el(body,'span','task',r.name)
+  const meta=[compact?frequencies[r.frequency]:null,room(r.room)?.name,r.people.map(display).join(' & ')||'Anyone']
+  el(body,'span','hint',meta.filter(Boolean).join(' · '))
+  if(r.notes)el(body,'span','routine-note',r.notes)
+  const dates=el(body,'span','routine-dates')
+  if(!compact)el(dates,'span','',state.last==null?'Never completed':'Last done '+dateLabel(state.last))
+  el(dates,'span',!state.done&&state.dueBy===localDay()?'deadline':'',
+   state.done?'Next due '+dateLabel(state.next):state.dueBy===localDay()?'Due today':'Due by '+dateLabel(state.dueBy))
+  if(!compact&&data.admin)btn(row,'Edit',()=>edit('routine',r),'link','Edit '+r.name)
+ }
+ function outstandingRoutines(){
+  const pending=(data.routines||[]).filter(r=>!data.routineStatus[r.id].done&&(!mine||!r.people.length||r.people.includes(actor)))
+  if(!pending.length)return
+  const details=el(root,'details','panel routines')
+  details.open=routinesOpen
+  details.ontoggle=()=>{routinesOpen=details.open}
+  const summary=el(details,'summary')
+  el(summary,'span','','Routines')
+  el(summary,'span','pending',pending.length+' remaining')
+  pending.sort((a,b)=>data.routineStatus[a.id].dueBy-data.routineStatus[b.id].dueBy)
+  for(const r of pending)routineRow(details,r,true)
+ }
+ function routines(){
+  const top=line(root)
+  el(top,'h2','','Routines')
+  if(!data.routineStatus){
+   hint(root,'Update the Yuvomi Plus companion to 0.7.0 or later to use routines.')
+   return
+  }
+  if(data.admin)btn(top,'+ Routine',()=>edit('routine'),'solid')
+  if(!data.routines?.length){
+   const empty=div(root,'panel compact')
+   el(empty,'h3','','No routines yet')
+   hint(empty,'Use routines for tasks you can do anytime in a period, like washing bedding weekly or cleaning a filter monthly.')
+   if(!data.admin)hint(empty,'A household administrator can add routines.')
+   return
+  }
+  hint(root,'Complete each routine once per period. Unfinished routines also appear on Today.')
+  for(const [key,label] of Object.entries(frequencies)){
+   const list=data.routines.filter(r=>r.frequency===key)
+   if(!list.length)continue
+   const group=div(root,'section')
+   div(group,'dot').style.background=colors[Object.keys(frequencies).indexOf(key)]
+   el(group,'h3','',label)
+   hint(group,list.filter(r=>data.routineStatus[r.id].done).length+' / '+list.length)
+   const card=div(root,'panel')
+   for(const r of list)routineRow(card,r)
   }
  }
  function history(){
@@ -250,8 +316,13 @@ export async function render(container,context={}){
  }
  function edit(kind,original,parent){
   if(reading){reading.abort();reading=null;root.setAttribute('aria-busy','false')}
-  const isZone=kind==='zone',isRoom=kind==='room'
-  const item=original?structuredClone(original):{id:id(),name:'',...(isZone?{days:[],rooms:[],color:colors[data.zones.length%7]}:isRoom?{tasks:[]}:{days:[],enabled:true,every:1,notes:'',people:[]})}
+  const isZone=kind==='zone',isRoom=kind==='room',isRoutine=kind==='routine'
+  const item=original?structuredClone(original):{
+   id:(isRoutine?'routine-':'')+id(),name:'',
+   ...(isZone?{days:[],rooms:[],color:colors[data.zones.length%7]}:
+    isRoom?{tasks:[]}:isRoutine?{frequency:'monthly',room:'',notes:'',people:[]}:
+    {days:[],enabled:true,every:1,notes:'',people:[]})
+  }
   const modal=el(root,'dialog')
   modal.setAttribute('aria-label',(original?'Edit ':'New ')+kind)
   const form=el(modal,'form')
@@ -280,7 +351,7 @@ export async function render(container,context={}){
   }
   field('Name','name')
   let assigned,target=parent
-  if(!isRoom){
+  if(!isRoom&&!isRoutine){
    choices(isZone?'Assigned weekdays':'Limit to selected weekdays',days.map((d,i)=>[i,d]),item.days,true)
    if(!isZone)hint(form,'Leave all days clear to inherit room days. Selected days only apply when the room is scheduled.')
   }
@@ -296,19 +367,36 @@ export async function render(container,context={}){
    field('Notes (optional)','notes')
    choices('Assigned to',[...new Set([...people.map(v=>v.id),...item.people])].map(i=>[i,display(i)]),item.people)
    hint(form,'Leave everyone unselected to make this task available to anyone.')
-   const l=el(form,'label','field','Frequency')
-   const opts=['Every occurrence','Every other week','Every third week','Every fourth week']
-   select(l,opts,opts[item.every-1],v=>item.every=opts.indexOf(v)+1,'Frequency')
-   hint(form,'Repeating weeks begin on Monday. Changing frequency starts a new cycle this week.')
-   if(original){
-    const dest=el(form,'label','field','Room')
-    const labels=data.rooms.map((r,i)=>(i+1)+' · '+r.name)
-    select(dest,labels,labels[data.rooms.indexOf(parent)],v=>target=data.rooms[labels.indexOf(v)],'Room')
+   if(isRoutine){
+    const frequency=el(form,'label','field','Frequency')
+    const keys=Object.keys(frequencies)
+    const labels=Object.values(frequencies)
+    const info=hint(form,periods[item.frequency])
+    select(frequency,labels,frequencies[item.frequency],label=>{
+     item.frequency=keys[labels.indexOf(label)]
+     info.textContent=periods[item.frequency]
+    },'Frequency')
+    const dest=el(form,'label','field','Room (optional)')
+    const rooms=['No room',...data.rooms.map((r,i)=>(i+1)+' · '+r.name)]
+    select(dest,rooms,rooms[data.rooms.findIndex(r=>r.id===item.room)+1],label=>{
+     item.room=data.rooms[rooms.indexOf(label)-1]?.id||''
+    },'Room (optional)')
+    hint(form,'Room weekdays do not affect routines.')
+   }else{
+    const l=el(form,'label','field','Frequency')
+    const opts=['Every occurrence','Every other week','Every third week','Every fourth week']
+    select(l,opts,opts[item.every-1],v=>item.every=opts.indexOf(v)+1,'Frequency')
+    hint(form,'Repeating weeks begin on Monday. Changing frequency starts a new cycle this week.')
+    if(original){
+     const dest=el(form,'label','field','Room')
+     const labels=data.rooms.map((r,i)=>(i+1)+' · '+r.name)
+     select(dest,labels,labels[data.rooms.indexOf(parent)],v=>target=data.rooms[labels.indexOf(v)],'Room')
+    }
+    const l2=el(form,'label','field','Enabled ')
+    const enabled=el(l2,'input');enabled.type='checkbox';enabled.checked=item.enabled;enabled.onchange=()=>item.enabled=enabled.checked
    }
-   const l2=el(form,'label','field','Enabled ')
-   const enabled=el(l2,'input');enabled.type='checkbox';enabled.checked=item.enabled;enabled.onchange=()=>item.enabled=enabled.checked
   }
-  if(original&&!isZone&&!isRoom){
+  if(original&&kind==='task'){
    btn(form,'Duplicate task',()=>{
     const copy=structuredClone(original)
     copy.id=id()
@@ -320,9 +408,20 @@ export async function render(container,context={}){
   }
   const controls=line(form)
   if(original)btn(controls,'Delete',()=>{
-   if(!confirm(isZone?'Delete this zone? Rooms and tasks will be kept.':isRoom?'Delete this room and its tasks from every zone? History will remain.':'Delete this task? History will remain.'))return
+   const prompts={
+    zone:'Delete this zone? Rooms and tasks will be kept.',
+    room:'Delete this room and its zone tasks? Linked routines and history will remain.',
+    routine:'Delete this routine? History will remain.',
+    task:'Delete this task? History will remain.'
+   }
+   if(!confirm(prompts[kind]))return
    if(isZone)data.zones=data.zones.filter(z=>z!==original)
-   else if(isRoom){for(const z of data.zones)z.rooms=z.rooms.filter(i=>i!==item.id);data.rooms=data.rooms.filter(r=>r!==original)}
+   else if(isRoutine)data.routines=data.routines.filter(r=>r!==original)
+   else if(isRoom){
+    for(const z of data.zones)z.rooms=z.rooms.filter(i=>i!==item.id)
+    for(const r of data.routines||[])if(r.room===item.id)r.room=''
+    data.rooms=data.rooms.filter(r=>r!==original)
+   }
    else parent.tasks=parent.tasks.filter(t=>t!==original)
    if(isRoom||isZone)detail=null
    close();save()
@@ -337,7 +436,10 @@ export async function render(container,context={}){
     else z.rooms=z.rooms.filter(i=>i!==item.id)
    }
    if(original&&target===parent)Object.assign(original,item)
-   else{
+   else if(isRoutine){
+    data.routines??=[]
+    data.routines.push(item)
+   }else{
     if(original)parent.tasks=parent.tasks.filter(t=>t!==original)
     const list=isZone?data.zones:isRoom?data.rooms:target.tasks
     list.push(item)
