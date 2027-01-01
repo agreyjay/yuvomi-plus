@@ -1,0 +1,25 @@
+name: Verify Plus
+on:
+  push:
+    branches: [feature/go-zone-cleaning]
+permissions:
+  contents: read
+jobs:
+  dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Resolve Go SQLite dependency checksums in a temporary module
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP"
+          mkdir plus && cd plus
+          go version
+          go mod init github.com/agreyjay/yuvomi-plus
+          go mod edit -go=1.26.0
+          echo 'package main; import _ "modernc.org/sqlite"; func main(){}' > main.go
+          go get modernc.org/sqlite@latest
+          go mod tidy
+          go mod verify
+          echo MODFILE=$(base64 -w0 go.mod)
+          echo SUMFILE=$(base64 -w0 go.sum)
