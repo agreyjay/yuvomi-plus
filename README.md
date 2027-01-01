@@ -7,7 +7,7 @@ Yuvomi Plus adds household tools to [Yuvomi](https://github.com/ulsklyc/yuvomi).
 | Zone Cleaning | Sidebar → Zone Cleaning | Shared checklists, scheduling, history and the Cleaning today widget |
 | Yuvomi Plus | Settings → Modules → Yuvomi Plus | Administrator module updates, backup and restore |
 
-**Zone Cleaning 0.8.0 · Development build.** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and both modules against your installation. Unraid and Compose pull the companion from GitHub Container Registry (GHCR).
+**Zone Cleaning 0.9.0 · Development build.** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and both modules against your installation. Unraid and Compose pull the companion from GitHub Container Registry (GHCR).
 
 [Installation and recovery](deploy/README.md) · [Yuvomi extension contract](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md)
 
@@ -21,7 +21,9 @@ The [Unraid template](deploy/yuvomi-plus.xml) and [Docker Compose](compose.yaml)
 
 **Zones** starts with seven editable weekday examples. An administrator can change the plan, share a room across zones, duplicate a room as an unassigned copy or move tasks between rooms. Removing a zone keeps its rooms. Deleting a room removes its tasks from every zone after confirmation.
 
-**Routines** groups periodic tasks by frequency. Administrators can add a name, notes, an optional room and household assignments. Start with **+ Routine**. A room link gives context without restricting the routine to the room’s weekdays. Removing a room keeps its routines and clears the link.
+**Routines** shows a completion count for each frequency in use, from Weekly through Annual. Select a group to see all its tasks, including completed ones. Administrators can use ↑ and ↓ to change the shared order within a group.
+
+Use **+ Routine** to add a name, notes, an optional room and household assignments. Inside a group, the frequency defaults to that group. A room link gives context without restricting the routine to the room’s weekdays. Removing a room keeps its routines and clears the link.
 
 | Frequency | Complete once during |
 | --- | --- |
@@ -32,7 +34,7 @@ The [Unraid template](deploy/yuvomi-plus.xml) and [Docker Compose](compose.yaml)
 | Semiannual | January–June or July–December |
 | Annual | January–December |
 
-A new routine is available immediately. Complete it any day in the household period. The Routines tab shows the last completion and the current deadline or next availability. Changing frequency counts the last completion if it falls inside the new period. A missed period never creates extra work.
+A new routine is available immediately. Complete it any day in the household period. Each task in the group shows the last completion and the current deadline or next availability. Changing frequency counts the last completion if it falls inside the new period. A missed period never creates extra work.
 
 Today shows outstanding routines in a collapsible list below the zone checklist, earliest deadline first. Mine includes your assignments and unassigned routines. Completed routines stay in Routines and History. Daily progress and Preview week count zone tasks separately. The widget shows the number of remaining routines alongside zone progress.
 
