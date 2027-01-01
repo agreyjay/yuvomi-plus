@@ -219,10 +219,28 @@ try {
  settings(sheet,{section:'mine'})
  check(!sheet.childElementCount)
  const leave=settings(sheet,{section:'household'})
+ const css=sheet.querySelector('link[rel=stylesheet]')
+ if(!css.sheet)await new Promise((resolve,reject)=>{
+   css.onload=resolve
+   css.onerror=()=>reject(Error('Missing settings stylesheet'))
+ })
  const [save,restore]=sheet.querySelectorAll('button')
  const input=sheet.querySelector('input')
  const message=sheet.querySelector('[role=status]')
  check(restore.disabled && sheet.scrollWidth<=sheet.clientWidth)
+ check(save.offsetHeight>=44 && getComputedStyle(save).display==='flex')
+ input.focus()
+ check(document.activeElement===input)
+ function choose(file){
+   const transfer=new DataTransfer()
+   transfer.items.add(file)
+   input.files=transfer.files
+   input.dispatchEvent(new Event('change'))
+ }
+ choose(new File(['test'],'wrong.txt'))
+ check(restore.disabled && message.textContent.includes('JSON'))
+ choose(new File([],'empty.json'))
+ check(restore.disabled && message.textContent.includes('empty'))
  let blob
  HTMLAnchorElement.prototype.click=function(){blob=fetch(this.href).then(r=>r.blob())}
  async function finish(){
@@ -232,10 +250,10 @@ try {
  save.click()
  await finish()
  check(blob && message.textContent.includes('Download started'))
- const transfer=new DataTransfer()
- transfer.items.add(new File([await blob],'test.json'))
- input.files=transfer.files
- input.dispatchEvent(new Event('change'))
+ const filename='household-'.repeat(12)+'test.json'
+ choose(new File([await blob],filename))
+ check(!restore.disabled && sheet.textContent.includes(filename))
+ check(sheet.scrollWidth<=sheet.clientWidth)
  window.confirm=()=>false
  restore.click()
  await finish()
@@ -244,7 +262,9 @@ try {
  restore.click()
  await finish()
  check(message.textContent.includes('restored') && restore.disabled)
+ check(!input.files.length && !sheet.textContent.includes(filename))
  leave()
+ check(!sheet.childElementCount)
  document.body.dataset.result='passed'
 } catch(e){document.body.dataset.result=String(e)+' '+e.stack}
 </script>`)
