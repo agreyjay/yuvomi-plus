@@ -72,8 +72,9 @@
 .zp .strip button{padding:6px 0;font-size:13px;border-radius:9px}
 @container(max-width:460px){.zp .hero{padding:14px 16px 22px}.zp .panel{padding-inline:12px}.zp .small{width:26px}.zp .group button{padding-inline:7px}.zp .open{gap:7px}.zp .strip button{font-size:12px}.zp .badge{width:29px;height:29px}.zp .eyebrow{font-size:10px}.zp .glass{padding-inline:8px}}
 .zp .routine .check{border-top:0;align-items:flex-start}
-.zp .routine-note,.zp .routine-dates{display:block;font-weight:400;font-size:14px}
-.zp .routine-dates{display:flex;gap:4px 16px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:6px}
+.zp .routine-note{display:block;font-weight:400;font-size:14px}
+.zp .routine-dates{margin-top:6px;text-wrap:pretty}
+.zp .routine-dates>span{display:inline-block;max-width:100%}
 .zp .deadline{font-weight:650;color:var(--danger)}
 .zp .routines summary{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:44px;font-weight:650}
 .zp .routines summary::-webkit-details-marker{display:none}

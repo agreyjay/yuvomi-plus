@@ -7,11 +7,11 @@ Yuvomi Plus adds household tools to [Yuvomi](https://github.com/ulsklyc/yuvomi).
 | Zone Cleaning | Sidebar → Zone Cleaning | Shared checklists, scheduling, history and the Cleaning today widget |
 | Yuvomi Plus | Settings → Modules → Yuvomi Plus | Administrator backup and restore for the household |
 
-**0.7.0 · Development build.** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and both modules against your installation. Build the companion locally. No image has been published.
+**Zone Cleaning 0.7.1 · Development build.** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and both modules against your installation. Build the companion locally. No image has been published.
 
 [Installation and recovery](deploy/README.md) · [Yuvomi extension contract](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md)
 
-The [Unraid template](deploy/yuvomi-plus.xml) uses Bridge networking and publishes TCP port `3334` by default. Nginx Proxy Manager can run on a separate host. The Compose example uses an existing shared Docker network.
+The [Unraid template](deploy/yuvomi-plus.xml) and [Docker Compose](compose.yaml) both use Bridge networking. External Nginx Proxy Manager forwards both API paths to the Docker host’s private IP on TCP port `3334` by default. Set `PLUS_BIND_IP` to that host IP when using Compose.
 
 ## Features
 
