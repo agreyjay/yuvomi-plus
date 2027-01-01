@@ -1,0 +1,51 @@
+# Working on Yuvomi Plus
+
+These instructions apply throughout this repository. Read [README.md](README.md) for the project scope and open design questions. Check for more specific guidance in the directories you change.
+
+## Before making changes
+
+- Read the request, inspect the current branch and working changes, and preserve unrelated work. Keep changes focused on the requested outcome.
+- Distinguish confirmed requirements from proposals. The prototype illustrates a workflow. Its sample data, screen layout and storage choices are disposable.
+- For design reviews, explain tradeoffs and leave implementation for an implementation request. Record consequential decisions in the repository when settled.
+- Work within this repository. Use upstream Yuvomi as a read-only reference. Use disposable fixtures for testing. Leave live households, proxies and deployments alone unless the user requests work on them.
+
+## Project boundaries
+
+- Zone Cleaning is the first optional feature. Keep other features out of scope until requested.
+- Fit all Plus features into at most one additional container. Share session checks, persistence and scheduling when needed. Keep each feature's rules, data and tests together. Avoid building a plugin framework for hypothetical tools.
+- Preserve Yuvomi upgrades. Use the [extension contract for the target version](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md) and documented APIs. Never patch Yuvomi core, open its database or hide Plus data in unrelated modules.
+- Keep deployment details configurable. Use fictional hosts and sample data in examples. Keep credentials, session cookies, household data, database files and local environment files out of Git and logs.
+
+## Integration and access
+
+- Verify the registered module ID before defining routes. Match the manifest, permissions key (`ext:<module-id>`) and same-origin API prefix (`/api/extensions/<module-id>`). Multiple prefixes can reach the same service.
+- Resolve the caller on the server through Yuvomi's `GET /api/v1/auth/me` at a configured internal origin. Derive identity and access from the verified response. Never trust a client-supplied actor, role or permission.
+- Enforce feature enablement and permissions on every API route. Restrict household configuration to administrators. Deny writes for read-only users. If identity or authorization cannot be established, deny access and report the failure clearly.
+- Protect cookie-authenticated writes against cross-site requests. Forward credentials only to the configured Yuvomi origin. Keep local network access subject to the same checks.
+- A disabled feature must stop serving its data and running jobs while retaining its records. Keep personal display preferences separate from household enablement.
+
+## Data and scheduling
+
+- Make migrations repeatable on startup and test upgrades against populated fixtures. Document backup and recovery before shipping schema changes.
+- Seed editable examples once. Respect deletions, including an intentionally empty plan. Use stable identifiers so renames and moves preserve history.
+- Record completions against a task, an occurrence and a verified actor. Handle retries and concurrent updates without duplicating history or overwriting another member's work. Keep history when a new occurrence starts.
+- Calculate calendar boundaries in the household time zone. Use an injectable clock and a single calculation for previews, the active zone and task eligibility. Define ambiguous schedule rules before encoding them.
+- Keep scheduled work safe to repeat after a restart. Never report an unsaved change as synchronized.
+
+## Interface
+
+Use Yuvomi's documented theme, layout and navigation conventions. Scope styles to the extension. Support narrow screens, keyboard operation, accessible labels and light and dark themes. Render household text safely. Clean up timers, requests and event listeners when the user leaves the page.
+
+## Verification and handoff
+
+Use the checks relevant to the change. Discover commands from the repository's actual tooling. During the documentation phase, verify links, filenames and the final diff. Add reproducible build and test commands to the README when tooling lands.
+
+| Change | Cases to cover |
+| --- | --- |
+| Scheduling | Rotation wraparound, partial weeks, month and year boundaries, leap days, daylight saving changes, skipped days and per-task intervals |
+| Access | Signed out, read-only, member, administrator, disabled feature and unavailable Yuvomi |
+| Persistence | Fresh setup, restart, upgrade, retry, simultaneous edits from two clients and preserved completion history |
+| Interface | Mobile and desktop layouts, keyboard access, empty plan, failed save, reconnect and navigation away |
+| Deployment | Same-origin proxy path, direct-port behavior and persistence after container replacement |
+
+Summarize the files changed, checks run, remaining risks and decisions awaiting review. Distinguish simulated checks from verification in a running Yuvomi instance. Keep release, publication and deployment separate from routine development.
