@@ -14,6 +14,7 @@ type routine struct {
 	People    []int  `json:"people"`
 	Room      string `json:"room"`
 	Frequency string `json:"frequency"`
+	Anchor    int    `json:"anchor,omitempty"` // Household week when Biweekly was selected.
 }
 
 type routineState struct {
@@ -23,14 +24,16 @@ type routineState struct {
 	Next  int  `json:"next"`
 }
 
+var daysPerPeriod = map[string]int{"weekly": 7, "biweekly": 14}
 var monthsPerPeriod = map[string]int{"monthly": 1, "quarterly": 3, "semiannual": 6, "annual": 12}
 
 // Return the inclusive start and exclusive end as household civil days.
 // UTC here is a calendar for arithmetic, independent of DST or browser zone.
 func (r routine) period(day int) (int, int) {
-	if r.Frequency == "weekly" {
-		start := day - day%7
-		return start, start + 7
+	if days := daysPerPeriod[r.Frequency]; days != 0 {
+		// The anchor counts Mondays continuously across calendar years.
+		start := day - (day-7*r.Anchor)%days
+		return start, start + days
 	}
 	n := monthsPerPeriod[r.Frequency]
 	date := time.Date(1970, 1, 5+day, 0, 0, 0, 0, time.UTC)

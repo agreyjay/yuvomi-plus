@@ -3,8 +3,9 @@ import { schedule } from './schedule.js'
 
 const days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
 const colors=['#cd4463','#cd6623','#a47710','#21875e','#3977cc','#7254c8','#b34296']
-const frequencies={weekly:'Weekly',monthly:'Monthly',quarterly:'Quarterly',semiannual:'Semiannual',annual:'Annual'}
-const periods={weekly:'Monday through Sunday',monthly:'Each calendar month',quarterly:'Jan–Mar, Apr–Jun, Jul–Sep and Oct–Dec',semiannual:'Jan–Jun and Jul–Dec',annual:'January through December'}
+const frequencies={weekly:'Weekly',biweekly:'Biweekly',monthly:'Monthly',quarterly:'Quarterly',semiannual:'Semiannual',annual:'Annual'}
+const routineColors={weekly:colors[0],biweekly:colors[5],monthly:colors[1],quarterly:colors[2],semiannual:colors[3],annual:colors[4]}
+const periods={weekly:'Monday through Sunday',biweekly:'Once every two weeks, from Monday through the second Sunday.',monthly:'Each calendar month',quarterly:'Jan–Mar, Apr–Jun, Jul–Sep and Oct–Dec',semiannual:'Jan–Jun and Jul–Dec',annual:'January through December'}
 const dates=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'})
 // Match the companion's household day zero, Monday 1970-01-05.
 const dateLabel=day=>dates.format(new Date(Date.UTC(1970,0,5+day)))
@@ -230,7 +231,7 @@ export async function render(container,context={}){
    const list=data.routines.filter(r=>r.frequency===key)
    if(!list.length)continue
    const group=div(root,'section')
-   div(group,'dot').style.background=colors[Object.keys(frequencies).indexOf(key)]
+   div(group,'dot').style.background=routineColors[key]
    el(group,'h3','',label)
    hint(group,list.filter(r=>data.routineStatus[r.id].done).length+' / '+list.length)
    const card=div(root,'panel')

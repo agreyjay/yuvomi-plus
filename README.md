@@ -7,7 +7,7 @@ Yuvomi Plus adds household tools to [Yuvomi](https://github.com/ulsklyc/yuvomi).
 | Zone Cleaning | Sidebar → Zone Cleaning | Shared checklists, scheduling, history and the Cleaning today widget |
 | Yuvomi Plus | Settings → Modules → Yuvomi Plus | Administrator backup and restore for the household |
 
-**Zone Cleaning 0.7.1 · Development build.** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and both modules against your installation. Build the companion locally. No image has been published.
+**Zone Cleaning 0.8.0 · Development build.** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and both modules against your installation. Build the companion locally. No image has been published.
 
 [Installation and recovery](deploy/README.md) · [Yuvomi extension contract](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md)
 
@@ -26,6 +26,7 @@ The [Unraid template](deploy/yuvomi-plus.xml) and [Docker Compose](compose.yaml)
 | Frequency | Complete once during |
 | --- | --- |
 | Weekly | Monday through Sunday |
+| Biweekly | Two weeks from Monday through the second Sunday, starting the week you select Biweekly |
 | Monthly | One calendar month |
 | Quarterly | January–March, April–June, July–September or October–December |
 | Semiannual | January–June or July–December |

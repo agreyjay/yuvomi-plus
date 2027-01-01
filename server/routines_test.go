@@ -230,3 +230,86 @@ func TestRoutineConcurrentMembers(t *testing.T) {
 		t.Fatal("another member undid the routine", err)
 	}
 }
+
+func TestBiweeklyRoutine(t *testing.T) {
+	a := fixture(t)
+	day := dateDay("2026-12-31")
+	a.today = func() int { return day }
+	s := readState(t, a.db, day)
+	const id = "routine-bedding"
+	s.Routines = []routine{{ID: id, Name: "Wash bedding", Frequency: "biweekly", People: []int{}, Anchor: 1}}
+	save := func() {
+		t.Helper()
+		var err error
+		s, err = apply(a.db, day, editor(), "plan", change{Day: day, Revision: s.Revision, plan: s.plan})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	save()
+	if s.Routines[0].Anchor != day/7 || s.RoutineStatus[id].DueBy != dateDay("2027-01-10") {
+		t.Fatal("first deadline", s.Routines, s.RoutineStatus)
+	}
+	complete := func() error {
+		updated, err := apply(a.db, day, editor(), "completion", change{Day: day, Revision: s.Revision, Task: id, Complete: new(true)})
+		if err == nil {
+			s = updated
+		}
+		return err
+	}
+	if err := complete(); err != nil {
+		t.Fatal(err)
+	}
+	day = dateDay("2027-01-04")
+	s = readState(t, a.db, day)
+	s.Routines[0].Name = "Change sheets"
+	s.Routines[0].Anchor = day / 7
+	save()
+	if !s.RoutineStatus[id].Done || s.RoutineStatus[id].Next != dateDay("2027-01-11") {
+		t.Fatal("edit shifted period", s.RoutineStatus)
+	}
+	if err := complete(); !errors.Is(err, status(409)) {
+		t.Fatal("second completion in same period", err)
+	}
+
+	raw, tag, err := a.export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file archive
+	if err = json.Unmarshal(raw, &file); err != nil || file.Checksum != file.Data.checksum() || !file.Data.valid(a.origin, day) {
+		t.Fatal("biweekly backup", err)
+	}
+	if err = a.replace(file.Data, tag); err != nil {
+		t.Fatal(err)
+	}
+	day = dateDay("2027-01-10")
+	s = readState(t, a.db, day)
+	if !s.RoutineStatus[id].Done || s.RoutineStatus[id].Next != day+1 {
+		t.Fatal("restore shifted period", s.RoutineStatus)
+	}
+	file.Data.Plan.Routines[0].Anchor = day/7 + 1
+	if file.Data.valid(a.origin, day) {
+		t.Fatal("accepted future anchor")
+	}
+	day++
+	s = readState(t, a.db, day)
+	if s.RoutineStatus[id].Done || s.RoutineStatus[id].DueBy != day+13 {
+		t.Fatal("Monday rollover", s.RoutineStatus)
+	}
+	if err := complete(); err != nil {
+		t.Fatal(err)
+	}
+	day += 7
+	s = readState(t, a.db, day)
+	s.Routines[0].Frequency = "weekly"
+	save()
+	if s.Routines[0].Anchor != 0 || s.RoutineStatus[id].Done {
+		t.Fatal("weekly switch", s.RoutineStatus)
+	}
+	s.Routines[0].Frequency = "biweekly"
+	save()
+	if s.RoutineStatus[id].DueBy != day+13 || s.RoutineStatus[id].Done {
+		t.Fatal("new biweekly cycle", s.RoutineStatus)
+	}
+}
