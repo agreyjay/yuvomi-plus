@@ -1,4 +1,4 @@
-const base = '/api/extensions/zone-cleaning/'
+const base = '/api/extensions/yuvomi-plus/'
 
 export function render(container, { section }) {
   if (section !== 'household') return

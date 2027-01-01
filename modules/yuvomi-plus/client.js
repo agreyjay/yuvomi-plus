@@ -4,7 +4,7 @@ export async function request(signal, action = 'state', body, csrf) {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Plus-CSRF': csrf },
     body: JSON.stringify(body)
   })
-  const response = await fetch('/api/extensions/zone-cleaning/' + action, options)
+  const response = await fetch('/api/extensions/yuvomi-plus/' + action, options)
   if (!response.ok) throw Object.assign(new Error('Plus unavailable'), { status: response.status })
   const result = await response.json()
   if (!result.actor || !Array.isArray(result.zones)) throw new Error('Unexpected response')

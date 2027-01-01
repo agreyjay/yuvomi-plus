@@ -22,7 +22,7 @@ import (
 	_ "time/tzdata"
 )
 
-const prefix = "/api/extensions/zone-cleaning/"
+const prefix = "/api/extensions/yuvomi-plus/"
 const csrfCookie = "__Host-plus-csrf"
 
 type identity struct {
@@ -103,7 +103,7 @@ func (a *app) authenticate(r *http.Request) (identity, error) {
 	if me.User.ID <= 0 {
 		return who, status(401)
 	}
-	access := me.Permissions.Modules["ext:zone-cleaning"]
+	access := me.Permissions.Modules["ext:yuvomi-plus"]
 	who.Write = access == "write"
 	who.Admin = who.Write && me.Permissions.Admin
 	if !who.Write && (access != "read" || r.Method == "POST") {
@@ -120,7 +120,7 @@ func (a *app) authenticate(r *http.Request) (identity, error) {
 	}
 	enabled := false
 	for _, m := range modules.Data {
-		if m.ID == "zone-cleaning" && m.Status == "enabled" && m.Enabled {
+		if m.ID == "yuvomi-plus" && m.Status == "enabled" && m.Enabled {
 			enabled = true
 		}
 	}

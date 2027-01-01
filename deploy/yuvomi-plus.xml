@@ -5,7 +5,7 @@
   <Registry/>
   <Network>bridge</Network>
   <Privileged>false</Privileged>
-  <Overview>Shared backend for Yuvomi Plus. Build the local image first. Use Bridge networking. Point the private reverse proxy at the Unraid LAN address and the published API port.</Overview>
+  <Overview>Companion service for the Yuvomi Plus module, including its first feature, Zone Cleaning. Build the local image first. Use Bridge networking. Point the private reverse proxy at the Unraid LAN address and the published API port.</Overview>
   <Category>Productivity:</Category>
   <ExtraParams>--pull=never --read-only --cap-drop=ALL --security-opt=no-new-privileges</ExtraParams>
   <Config Name="Plus API port" Target="8080" Default="3334" Mode="tcp" Description="Host port for the private reverse proxy. Keep the container port at 8080 and restrict access to the proxy host." Type="Port" Display="always" Required="true" Mask="false">3334</Config>

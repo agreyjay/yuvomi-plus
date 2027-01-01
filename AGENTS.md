@@ -13,14 +13,22 @@ These instructions apply throughout this repository. Read [README.md](README.md)
 
 - Use Go for the companion service. Keep the browser module compatible with Yuvomi's native extension loader. Use GitHub-hosted runners for CI.
 - Zone Cleaning uses weekday assignments, optional task restrictions and one-to-four-week intervals. Keep times, countdowns and calendar integration out of this module.
-- Zone Cleaning is the first optional feature. Keep other features out of scope until requested.
-- Fit all Plus features into at most one additional container. Share session checks, persistence and scheduling when needed. Keep each feature's rules, data and tests together. Avoid building a plugin framework for hypothetical tools.
 - Preserve Yuvomi upgrades. Use the [extension contract for the target version](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md) and documented APIs. Never patch Yuvomi core, open its database or hide Plus data in unrelated modules.
 - Keep deployment details configurable. Use fictional hosts and sample data in examples. Keep credentials, session cookies, household data, database files and local environment files out of Git and logs.
 
+## Architecture
+
+**One module, one container, one database, one backup system, with independently organized feature data.**
+
+- Register only Yuvomi Plus (`yuvomi-plus`). Zone Cleaning is its first feature. Add other features only when requested. Write installation and release notes for fresh Yuvomi Plus installations. Describe Zone Cleaning only as a feature.
+- Run all features in one companion container. Share session checks, persistence and scheduling where needed. Keep each feature's rules and tests together. Avoid building a plugin framework for hypothetical tools.
+- Store Plus data in one shared SQLite database per household. Give each feature its own table prefix, such as `cleaning_plan` and `cleaning_events` for Zone Cleaning. Choose a storage layout that fits how the feature reads and updates its data.
+- Each feature owns its data validation, schema migrations and backup coverage. When adding or changing persistent data, update the shared backup and restore logic and its tests in the same change.
+- Use one administrator-only backup and restore workflow for all Plus features. Validate the entire backup before replacing data. Restore all features in one transaction so a failure leaves the household's existing data intact.
+
 ## Integration and access
 
-- Verify the registered module ID before defining routes. Match the manifest, permissions key (`ext:<module-id>`) and same-origin API prefix (`/api/extensions/<module-id>`). Multiple prefixes can reach the same service.
+- Keep the manifest ID `yuvomi-plus`, permission key `ext:yuvomi-plus` and same-origin API prefix `/api/extensions/yuvomi-plus/` aligned across all features.
 - Resolve the caller on the server through Yuvomi's `GET /api/v1/auth/me` at a configured internal origin. Derive identity and access from the verified response. Never trust a client-supplied actor, role or permission.
 - Enforce feature enablement and permissions on every API route. Restrict household configuration to administrators. Deny writes for read-only users. If identity or authorization cannot be established, deny access and report the failure clearly.
 - Protect cookie-authenticated writes against cross-site requests. Forward credentials only to the configured Yuvomi origin. Keep local network access subject to the same checks.
@@ -47,6 +55,7 @@ Use the checks relevant to the change. Discover commands from the repository's a
 | Scheduling | Shared rooms, overlapping zones, weekday restrictions, Monday boundaries, leap days, daylight saving changes and per-task intervals |
 | Access | Signed out, read-only, member, administrator, disabled feature and unavailable Yuvomi |
 | Persistence | Fresh setup, restart, upgrade, retry, simultaneous edits from two clients and preserved completion history |
+| Backup and restore | Round-trip all features together, preserve empty data and history, reject incompatible backups and verify rollback after a partial failure |
 | Interface | Mobile and desktop layouts, keyboard access, empty plan, failed save, reconnect and navigation away |
 | Deployment | Same-origin proxy path, direct-port behavior and persistence after container replacement |
 
