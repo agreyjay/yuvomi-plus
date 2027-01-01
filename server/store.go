@@ -86,7 +86,13 @@ func migrate(db *sql.DB, day int) error {
 		if err = migrateExpenses(tx); err != nil {
 			return err
 		}
+		fallthrough
 	case 2:
+		// An empty icon retains the original category's default artwork.
+		if _, err = tx.Exec("ALTER TABLE expense_categories ADD COLUMN icon TEXT NOT NULL DEFAULT ''; PRAGMA user_version=3;"); err != nil {
+			return err
+		}
+	case 3:
 	default:
 		return errors.New("unsupported database schema")
 	}

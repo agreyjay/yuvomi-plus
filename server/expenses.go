@@ -35,6 +35,7 @@ type expense struct {
 type expenseCategory struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	Icon string `json:"icon,omitempty"`
 }
 type expenseData struct {
 	Categories []expenseCategory `json:"categories"`
@@ -53,6 +54,7 @@ type expenseChange struct {
 	Item     expense `json:"item"`
 	ID       string  `json:"id"`
 	Name     string  `json:"name"`
+	Icon     string  `json:"icon"`
 	Target   string  `json:"target"`
 }
 
@@ -100,6 +102,15 @@ func (e expense) valid() bool {
 		(e.Period == 1 || e.Period == 2 || e.Period == 3 || e.Period == 12) &&
 		expenseMonth.MatchString(e.Start) && e.Day >= 1 && e.Day <= 31
 }
+
+// Empty preserves category defaults and the checksums of earlier v2 backups.
+func validCategoryIcon(icon string) bool {
+	switch icon {
+	case "", "bolt", "wifi", "shield", "play", "software", "fitness", "home", "other", "tag", "car", "phone", "water", "heart", "music", "pet", "food", "education", "cloud", "repair", "travel":
+		return true
+	}
+	return false
+}
 func (d expenseData) valid() bool {
 	if len(d.Categories) < 1 || len(d.Categories) > maxCategories || d.Items == nil || len(d.Items) > maxExpenses {
 		return false
@@ -107,7 +118,7 @@ func (d expenseData) valid() bool {
 	cats, names, ids := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, c := range d.Categories {
 		name := strings.ToLower(c.Name)
-		if !idPattern.MatchString(c.ID) || cats[c.ID] || names[name] || !validExpenseText(c.Name, 40) {
+		if !idPattern.MatchString(c.ID) || cats[c.ID] || names[name] || !validExpenseText(c.Name, 40) || !validCategoryIcon(c.Icon) {
 			return false
 		}
 		cats[c.ID], names[name] = true, true
@@ -123,14 +134,14 @@ func (d expenseData) valid() bool {
 
 func readExpenses(tx *sql.Tx) (expenseData, error) {
 	d := expenseData{Categories: []expenseCategory{}, Items: []expense{}}
-	rows, err := tx.Query("SELECT id,name FROM expense_categories ORDER BY rowid")
+	rows, err := tx.Query("SELECT id,name,icon FROM expense_categories ORDER BY rowid")
 	if err != nil {
 		return d, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var c expenseCategory
-		if err = rows.Scan(&c.ID, &c.Name); err != nil {
+		if err = rows.Scan(&c.ID, &c.Name, &c.Icon); err != nil {
 			return d, err
 		}
 		d.Categories = append(d.Categories, c)
@@ -164,7 +175,7 @@ func replaceExpenses(tx *sql.Tx, d expenseData) error {
 		return err
 	}
 	for _, c := range d.Categories {
-		if _, err := tx.Exec("INSERT INTO expense_categories(id,name) VALUES(?,?)", c.ID, c.Name); err != nil {
+		if _, err := tx.Exec("INSERT INTO expense_categories(id,name,icon) VALUES(?,?,?)", c.ID, c.Name, c.Icon); err != nil {
 			return err
 		}
 	}
@@ -214,13 +225,20 @@ func (c expenseChange) apply(tx *sql.Tx) error {
 		result, err = tx.Exec(`UPDATE expense_items SET kind=?,company=?,amount_cents=?,category_id=?,period_months=?,start_month=?,due_day=? WHERE id=?`, e.Kind, e.Company, e.Cents, e.Category, e.Period, e.Start, e.Day, e.ID)
 	case "delete":
 		result, err = tx.Exec("DELETE FROM expense_items WHERE id=?", c.ID)
-	case "addCategory":
-		if !validExpenseText(c.Name, 40) {
+	case "addCategory", "editCategory":
+		if !validExpenseText(c.Name, 40) || !validCategoryIcon(c.Icon) {
 			return status(400)
 		}
-		rows, err := tx.Query("SELECT name FROM expense_categories")
-		if err != nil {
-			return err
+		editing := c.Action == "editCategory"
+		if editing && (!idPattern.MatchString(c.ID) || c.Icon == "") {
+			return status(400)
+		}
+		if !editing && c.ID != "" {
+			return status(400)
+		}
+		rows, queryErr := tx.Query("SELECT name FROM expense_categories WHERE id<>?", c.ID)
+		if queryErr != nil {
+			return queryErr
 		}
 		defer rows.Close()
 		count := 0
@@ -237,8 +255,11 @@ func (c expenseChange) apply(tx *sql.Tx) error {
 		if err = rows.Err(); err != nil {
 			return err
 		}
-		_, err = tx.Exec("INSERT INTO expense_categories(id,name) VALUES(?,?)", newID(), c.Name)
-		return err
+		if editing {
+			result, err = tx.Exec("UPDATE expense_categories SET name=?,icon=? WHERE id=?", c.Name, c.Icon, c.ID)
+		} else {
+			result, err = tx.Exec("INSERT INTO expense_categories(id,name,icon) VALUES(?,?,?)", newID(), c.Name, c.Icon)
+		}
 	case "removeCategory":
 		if err = tx.QueryRow("SELECT count(*)>1 FROM expense_categories").Scan(&ok); err != nil {
 			return err

@@ -1,10 +1,10 @@
 .yp-exp {
-  --ink: var(--color-text-primary, light-dark(#22211f, #faf7ff));
-  --muted: var(--color-text-secondary, light-dark(#676560, #c9c4d2));
-  --paper: var(--color-surface, light-dark(white, #282538));
-  --edge: var(--color-border, light-dark(#e4e2dc, #484259));
-  --soft: var(--color-surface-2, light-dark(#f3effa, #393051));
-  --accent: light-dark(#6542aa, #c7b0ff);
+  --ink: var(--color-text-primary, light-dark(#22211f, #f6faf7));
+  --muted: var(--color-text-secondary, light-dark(#676560, #bccdc3));
+  --paper: var(--color-surface, light-dark(white, #222c26));
+  --edge: var(--color-border, light-dark(#e4e2dc, #3f5346));
+  --soft: var(--color-surface-2, light-dark(#e4f4e9, #254632));
+  --accent: light-dark(#157f3d, #93e4aa);
   color: var(--ink);
   font:
     14px/1.45 system-ui,
@@ -74,7 +74,7 @@
   cursor: default;
 }
 .yp-exp :focus-visible {
-  outline: 3px solid #9776de;
+  outline: 3px solid #51b775;
   outline-offset: -2px;
 }
 .yp-exp nav button {
@@ -84,15 +84,15 @@
   border-bottom: 3px solid transparent;
 }
 .yp-exp nav .active {
-  border-color: #7956c3;
+  border-color: #157f3d;
   color: var(--ink);
 }
 .yp-exp .primary {
-  background: #6542aa;
+  background: #157f3d;
   color: white;
 }
 .yp-exp .primary:enabled:hover {
-  background: #4a3081;
+  background: #105b2d;
 }
 .yp-exp .link {
   color: var(--accent);
@@ -121,8 +121,8 @@
 .yp-exp .total {
   color: white;
   background:
-    radial-gradient(circle at 104% 135%, #977ad2 0 26%, #8260bf 26.3% 41%, transparent 41.4%),
-    linear-gradient(119deg, #482b7e, #7551b6);
+    radial-gradient(circle at 104% 135%, #42a460 0 26%, #2c9051 26.3% 41%, transparent 41.4%),
+    linear-gradient(119deg, #094929, #157f3d);
   padding: 24px 26px;
 }
 .yp-exp .money {
@@ -132,7 +132,7 @@
   line-height: 1.35;
 }
 .yp-exp .total small {
-  color: #f6f1ff;
+  color: #effff3;
 }
 .yp-exp .breakdown {
   display: flex;
@@ -149,11 +149,11 @@
   width: 9px;
   height: 9px;
   border-radius: 10px;
-  background: #bda6fe;
+  background: #8beaac;
   margin-right: 6px;
 }
 .yp-exp .mint {
-  background: #79dfc9;
+  background: #ffd68b;
 }
 .yp-exp .plot {
   padding: 22px 24px 16px;
@@ -179,18 +179,18 @@
 .yp-exp .bar {
   margin: 6px auto;
   width: 62%;
-  background: light-dark(#ded4f1, #655384);
+  background: light-dark(#b6dfc4, #346c49);
   border-radius: 6px 6px 2px 2px;
   overflow: hidden;
 }
 .yp-exp .bar div {
-  background: light-dark(#adddd4, #427268);
+  background: light-dark(#fce0a5, #916c38);
 }
 .yp-exp .sel .bar {
-  background: #805cc9;
+  background: #157f3d;
 }
 .yp-exp .sel .bar div {
-  background: #42bfa7;
+  background: #e7a53b;
 }
 .yp-exp :is(.entry, .labels) {
   display: grid;
@@ -238,8 +238,8 @@
   justify-self: start;
 }
 .yp-exp .sub {
-  background: light-dark(#e1f5ee, #1e4843);
-  color: light-dark(#166851, #adedd9);
+  background: light-dark(#fff1d5, #49371c);
+  color: light-dark(#86520c, #fcd692);
 }
 .yp-exp .arrow {
   color: var(--muted);
@@ -283,7 +283,7 @@
   background: var(--paper);
 }
 .yp-exp dialog::backdrop {
-  background: #21143870;
+  background: #10281970;
 }
 .yp-exp label {
   display: block;
@@ -332,7 +332,7 @@
 }
 .yp-exp .catrow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 145px 94px;
+  grid-template-columns: minmax(0, 1fr) 145px auto;
   gap: 12px;
   align-items: center;
   padding: 12px 0;
@@ -423,9 +423,11 @@
     grid-column: 1;
     padding-left: 40px;
   }
-  .yp-exp .catrow button {
+  .yp-exp .catrow .cat-actions {
     grid-column: 2;
     grid-row: 1/3;
+  }
+  .yp-exp .catrow button {
     padding: 9px 3px;
   }
   .yp-exp .catrow .ico {
@@ -449,4 +451,42 @@
   .yp-exp form .pair {
     display: block;
   }
+}
+
+.yp-exp .cat-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.yp-exp .cat-actions .link {
+  color: var(--accent);
+}
+.yp-exp .icon-list {
+  border: 0;
+  padding: 0;
+  margin: 16px 0 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+.yp-exp .icon-list legend {
+  font-weight: 600;
+  font-size: 13px;
+  padding: 0;
+  margin-bottom: 8px;
+}
+.yp-exp .icon-list button {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  padding: 2px;
+  border: 2px solid transparent;
+}
+.yp-exp .icon-list [aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+.yp-exp .icon-list .ico {
+  width: 34px;
+  height: 34px;
 }

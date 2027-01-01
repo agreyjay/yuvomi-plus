@@ -1,6 +1,7 @@
 import { date, monthNumber, due, next, schedule, sum } from './schedule.js'
-import { icon } from './icons.js'
+import { icon, icons, iconKey } from './icons.js'
 
+const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true }).compare
 const tabs = ['Overview', 'Bills', 'Subscriptions', 'Categories']
 const periods = { 1: 'Monthly', 2: 'Every 2 months', 3: 'Quarterly', 12: 'Annual' }
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
@@ -84,6 +85,7 @@ export async function render(container, context = {}) {
         state.today !== result.today ||
         state.admin !== result.admin
       state = result
+      state.categories.sort((a, b) => byName(a.name, b.name))
       categoryMap = new Map(state.categories.map((c) => [c.id, c]))
       month ??= current()
       if (redraw) draw()
@@ -240,7 +242,7 @@ export async function render(container, context = {}) {
         ' monthly average',
     )
     if (state.admin) button(top, '+ ' + kindName(kind), () => edit(null, kind), 'primary')
-    table(rows.sort((a, b) => nextDue(a) - nextDue(b) || a.company.localeCompare(b.company)))
+    table(rows.sort((a, b) => byName(a.company, b.company)))
   }
   function nextDue(item) {
     const m = current(),
@@ -269,7 +271,7 @@ export async function render(container, context = {}) {
       const when = tab ? nextDue(item) : due(item, month)
       if (!tab) el(row, 'span', '', shortDue(when))
       const pair = box(row, 'pair')
-      pair.append(icon(item.category))
+      pair.append(icon(iconKey(categoryMap.get(item.category))))
       const name = box(pair, 'name')
       el(name, 'b', '', item.company)
       el(name, 'small', '', findCategory(item.category) + (tab ? '' : ' · ' + periods[item.period]))
@@ -299,13 +301,16 @@ export async function render(container, context = {}) {
     for (const cat of state.categories) {
       const row = box(card, 'catrow'),
         pair = box(row, 'pair')
-      pair.append(icon(cat.id))
+      pair.append(icon(iconKey(cat)))
       el(pair, 'strong', '', cat.name)
       const count = counts.get(cat.id) || 0
       el(row, 'small', '', count ? count + ' expense' + (count === 1 ? '' : 's') : 'Unused')
-      if (state.admin)
-        button(row, 'Remove', () => categoryDialog(cat, count), '', 'Remove ' + cat.name).disabled =
+      if (state.admin) {
+        const actions = box(row, 'cat-actions')
+        button(actions, 'Edit', () => categoryDialog(cat), 'link', 'Edit ' + cat.name)
+        button(actions, 'Remove', () => removeCategory(cat, count), '', 'Remove ' + cat.name).disabled =
           state.categories.length === 1
+      }
     }
     if (state.admin && state.categories.length === 1)
       el(card, 'p', 'empty', 'Add another category before removing the last one.')
@@ -346,48 +351,76 @@ export async function render(container, context = {}) {
     return node
   }
   const choices = () => state.categories.map((c) => [c.id, c.name])
-  function categoryDialog(cat, count, select) {
+  function removeCategory(cat, count) {
     const { form, open } = dialog(
-      cat ? 'Remove ' + cat.name + '?' : 'Add category',
-      cat ? (count ? 'Move and remove' : 'Remove category') : 'Add category',
+      'Remove ' + cat.name + '?',
+      count ? 'Move and remove' : 'Remove category',
     )
-    if (cat) {
-      el(
-        form,
-        'p',
-        'muted',
-        count
-          ? 'Choose another category for ' +
-              count +
-              ' expense' +
-              (count === 1 ? '' : 's') +
-              '. Amounts and dates will stay the same.'
-          : 'No expenses use this category.',
-      )
-      const target = count
-        ? field(form, 'Move expenses to', [
-            ['', 'Select a category…'],
-            ...choices().filter(([id]) => id !== cat.id),
-          ])
-        : null
-      open(() => sync({ action: 'removeCategory', id: cat.id, target: target?.value || '' }))
-      return
-    }
+    el(
+      form,
+      'p',
+      'muted',
+      count
+        ? 'Choose another category for ' +
+            count +
+            ' expense' +
+            (count === 1 ? '' : 's') +
+            '. Amounts and dates will stay the same.'
+        : 'No expenses use this category.',
+    )
+    const target = count
+      ? field(form, 'Move expenses to', [
+          ['', 'Select a category…'],
+          ...choices().filter(([id]) => id !== cat.id),
+        ])
+      : null
+    open(() => sync({ action: 'removeCategory', id: cat.id, target: target?.value || '' }))
+  }
+  function categoryDialog(cat, select) {
+    const { form, open } = dialog(cat ? 'Edit category' : 'Add category', cat ? 'Save' : 'Add category')
     el(form, 'p', 'muted', 'Use this category for both bills and subscriptions.')
     const name = field(form, 'Category name')
+    name.value = cat?.name || ''
+    let selected = iconKey(cat)
+    const picker = el(form, 'fieldset', 'icon-list')
+    const caption = el(picker, 'legend')
+    function choose(key) {
+      selected = key
+      caption.textContent = 'Icon · ' + icons[key].label
+      for (const b of picker.querySelectorAll('button'))
+        b.setAttribute('aria-pressed', String(b.value === key))
+    }
+    for (const [key, { label }] of Object.entries(icons)) {
+      const b = button(picker, '', () => choose(key), '', label)
+      b.value = key
+      b.title = label
+      b.append(icon(key))
+    }
+    choose(selected)
     name.maxLength = 40
     name.oninput = () => name.setCustomValidity('')
     open(async () => {
       const value = name.value.trim().replace(/\s+/g, ' ')
-      if (!value || state.categories.some((c) => c.name.toLowerCase() === value.toLowerCase())) {
+      if (
+        !value ||
+        state.categories.some((c) => c.id !== cat?.id && c.name.toLowerCase() === value.toLowerCase())
+      ) {
         name.setCustomValidity(value ? 'That category already exists.' : 'Enter a category name.')
         name.reportValidity()
         return false
       }
-      if (!(await sync({ action: 'addCategory', name: value }))) return false
+      if (
+        !(await sync({
+          action: cat ? 'editCategory' : 'addCategory',
+          id: cat?.id,
+          name: value,
+          icon: selected,
+        }))
+      )
+        return false
       if (select) {
         const added = state.categories.find((c) => c.name === value)
-        select.add(new Option(value, added.id))
+        select.replaceChildren(...choices().map(([id, label]) => new Option(label, id)))
         select.value = added.id
       }
       return true
@@ -420,7 +453,7 @@ export async function render(container, context = {}) {
       item?.category ||
       state.categories.find((c) => c.id === 'category-other')?.id ||
       state.categories[0].id
-    button(form, '+ Add category', () => categoryDialog(null, 0, category), 'link')
+    button(form, '+ Add category', () => categoryDialog(null, category), 'link')
     const period = field(form, 'Period', Object.entries(periods))
     period.value = item?.period || 1
     const dates = box(form, 'pair')
