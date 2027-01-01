@@ -28,6 +28,9 @@ const (
 	adminPrefix    = "/api/extensions/" + adminModule + "/"
 	cleaningPrefix = "/api/extensions/" + cleaningModule + "/"
 )
+
+var featureModules = []string{cleaningModule, expenseModule}
+
 const csrfCookie = "__Host-plus-csrf"
 
 type identity struct {
@@ -115,10 +118,9 @@ func (a *app) authenticate(r *http.Request, module string) (identity, error) {
 	if !who.Write && (access != "read" || r.Method == "POST") {
 		return who, status(403)
 	}
-	// The shared archive includes cleaning data. Never give the settings
-	// module implicit access to a disabled or unauthorized feature.
+	// Only the update checker can run without access to every feature.
 	checking := module == adminModule && r.URL.Path == adminPrefix+"updates"
-	if module == adminModule && (!who.Admin || !checking && me.Permissions.Modules["ext:"+cleaningModule] != "write") {
+	if module == adminModule && !who.Admin {
 		return who, status(403)
 	}
 	var modules struct {
@@ -138,11 +140,18 @@ func (a *app) authenticate(r *http.Request, module string) (identity, error) {
 		}
 		return false
 	}
-	if !enabled(module) || (module == adminModule && !checking && !enabled(cleaningModule)) {
+	if module == adminModule && !checking {
+		for _, feature := range featureModules {
+			if !enabled(feature) || me.Permissions.Modules["ext:"+feature] != "write" {
+				return who, status(403)
+			}
+		}
+	}
+	if !enabled(module) {
 		return who, status(403)
 	}
 	who.Actor = person{me.User.ID, me.User.Name}
-	if module == adminModule {
+	if module == adminModule || module == expenseModule {
 		if checking {
 			who.installed = make(map[string]string)
 			for _, m := range modules.Data {
@@ -202,6 +211,10 @@ func (a *app) handle(r *http.Request) (snapshot, error) {
 	return apply(a.db, a.today(), who, action, c)
 }
 
+func setCSRFCookie(w http.ResponseWriter, token string) {
+	http.SetCookie(w, &http.Cookie{Name: csrfCookie, Value: token, Secure: true, HttpOnly: true, Path: "/", SameSite: http.SameSiteStrictMode})
+}
+
 func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
@@ -222,12 +235,22 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if strings.HasPrefix(r.URL.Path, expensePrefix) {
+		state, err := a.expenses(r)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		setCSRFCookie(w, state.CSRF)
+		json.NewEncoder(w).Encode(state)
+		return
+	}
 	state, err := a.handle(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: csrfCookie, Value: state.CSRF, Secure: true, HttpOnly: true, Path: "/", SameSite: http.SameSiteStrictMode})
+	setCSRFCookie(w, state.CSRF)
 	json.NewEncoder(w).Encode(state)
 }
 

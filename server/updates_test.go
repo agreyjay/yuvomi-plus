@@ -26,6 +26,8 @@ func mockManifests(a *app, cleaning string) {
 		switch r.URL.String() {
 		case "https://raw.githubusercontent.com/agreyjay/yuvomi-plus/main/modules/yuvomi-plus/module.json":
 			body = `{"id":"yuvomi-plus","version":"0.7.0"}`
+		case "https://raw.githubusercontent.com/agreyjay/yuvomi-plus/main/modules/expenses/module.json":
+			body = `{"id":"expenses","version":"0.1.0"}`
 		case "https://raw.githubusercontent.com/agreyjay/yuvomi-plus/main/modules/zone-cleaning/module.json":
 			body = cleaning
 		default:
@@ -55,7 +57,7 @@ func TestUpdateChecks(t *testing.T) {
 			if err := json.Unmarshal(w.Body.Bytes(), &rows); err != nil {
 				t.Fatal(err)
 			}
-			if len(rows) != 2 || rows[adminModule].Latest != "0.7.0" {
+			if len(rows) != 3 || rows[expenseModule].Latest != "0.1.0" || rows[adminModule].Latest != "0.7.0" {
 				t.Fatal(rows)
 			}
 		}

@@ -41,14 +41,14 @@ export function render(container, { section }) {
   style.href = new URL('./style.css', import.meta.url).href
   const panel = element('div', 'yp-backup')
   const saveRow = sectionRow('Create a backup',
-    'Save your Zone Cleaning plan, assignments and history. Keep the JSON file private.',
+    'Save your cleaning plan, history, bills, subscriptions and categories. Keep the JSON file private.',
     'M4 5a8 3 0 1 0 16 0 8 3 0 1 0-16 0M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0')
   const download = element('button', 'yp-action', 'Download backup')
   download.prepend(icon('M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4'))
   saveRow.append(download)
 
   const restoreRow = sectionRow('Restore a backup',
-    'Use a file from this household. Restoring replaces all current Yuvomi Plus data.',
+    'Use a file from this household. Restoring replaces the data included in that backup.',
     'M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2')
   const file = document.createElement('input')
   file.type = 'file'
@@ -108,10 +108,10 @@ export function render(container, { section }) {
       if (!signal.aborted) show(({
         400: 'Invalid backup. Choose an unchanged Yuvomi Plus file from this household.',
         401: 'Sign in again.',
-        403: 'Check that Yuvomi Plus and Zone Cleaning are enabled and you have administrator write access to both.',
-        409: 'Cleaning data changed. Review the current plan and history before trying again.',
+        403: 'Enable Yuvomi Plus, Zone Cleaning and Expenses with administrator write access to all three.',
+        409: 'Household data changed. Review the current plan and history before trying again.',
         413: 'The backup exceeds the size limit. Check the proxy limit and the 8 MiB module limit.'
-      })[error.status] || 'Could not confirm the result. Check Zone Cleaning and the Plus service before retrying.', true)
+      })[error.status] || 'Could not confirm the result. Check the Plus service before retrying.', true)
     } finally {
       file.disabled = download.disabled = false
       restore.disabled = !file.files.length || !!selectionError(file.files[0])
@@ -136,7 +136,11 @@ export function render(container, { section }) {
     const token = current.headers.get('X-Plus-CSRF')
     const version = current.headers.get('X-Plus-Version')
     if (!token || !version) throw Error()
-    if (!confirm('Replace the current plan and all cleaning history with ' + selected.name + '? This cannot be undone.')) return 'Restore cancelled.'
+    let format
+    try { format = JSON.parse(await selected.text()).data.format } catch { throw {status:400} }
+    if (!['yuvomi-plus/v1','yuvomi-plus/v2'].includes(format)) throw {status:400}
+    const scope = format === 'yuvomi-plus/v1' ? 'Zone Cleaning only (Expenses will stay unchanged)' : 'all Zone Cleaning and Expenses data'
+    if (!confirm('Replace ' + scope + ' with ' + selected.name + '? This cannot be undone.')) return 'Restore cancelled.'
     show('Restoring backup…')
     const response = await send('restore', {
       method: 'POST', body: selected,
@@ -145,7 +149,7 @@ export function render(container, { section }) {
     if (response.status !== 204) throw Error()
     file.value = ''
     updateSelection()
-    return 'Backup restored. Reopen Zone Cleaning to see the restored data.'
+    return 'Backup restored. Reopen your modules to see the restored data.'
   })
   return () => {
     controller.abort()
@@ -155,7 +159,7 @@ export function render(container, { section }) {
   }
 }
 
-const modules = { 'yuvomi-plus': 'Yuvomi Plus', 'zone-cleaning': 'Zone Cleaning' }
+const modules = { 'yuvomi-plus': 'Yuvomi Plus', 'zone-cleaning': 'Zone Cleaning', expenses: 'Expenses' }
 
 function versionStatus(installed, latest) {
   if (!latest) return 'Check failed'

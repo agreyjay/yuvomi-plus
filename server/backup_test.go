@@ -34,7 +34,7 @@ func TestBackup(t *testing.T) {
 	}
 	for user, code := range map[string]int{
 		"": 401, "offline": 503, "reader": 403, "member": 403,
-		"disabled": 403, "plus-off": 403, "cleaning-only": 403,
+		"no-expenses": 403, "expenses-off": 403, "expenses-reader": 403, "disabled": 403, "plus-off": 403, "cleaning-only": 403,
 		"plus-only": 403, "plus-reader": 403, "cleaning-reader": 403,
 	} {
 		call(user, "HEAD", "backup", nil, code)
@@ -45,8 +45,8 @@ func TestBackup(t *testing.T) {
 	restore(nil, 403)
 	original := get()
 	// A valid session and CSRF token from the cleaning page must not
-	// authorize a restore without full access to both modules.
-	for _, user := range []string{"member", "plus-off", "cleaning-only", "plus-reader", "cleaning-reader"} {
+	// authorize a restore without full access to all modules.
+	for _, user := range []string{"member", "expenses-off", "expenses-reader", "plus-off", "cleaning-only", "plus-reader", "cleaning-reader"} {
 		r := httptest.NewRequest("GET", cleaningPrefix+"state", nil)
 		r.Header.Set("Cookie", "yuvomi.sid="+user)
 		w := httptest.NewRecorder()

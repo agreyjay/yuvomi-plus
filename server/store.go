@@ -42,7 +42,7 @@ type snapshot struct {
 }
 
 func openDB(path string, day int) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", path)
+	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +81,12 @@ func migrate(db *sql.DB, day int) error {
 		if _, err = tx.Exec("INSERT INTO cleaning_plan VALUES(1,1,?)", data); err != nil {
 			return err
 		}
+		fallthrough
 	case 1:
+		if err = migrateExpenses(tx); err != nil {
+			return err
+		}
+	case 2:
 	default:
 		return errors.New("unsupported database schema")
 	}

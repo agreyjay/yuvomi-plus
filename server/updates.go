@@ -16,7 +16,7 @@ type moduleVersion struct {
 
 var releaseVersion = regexp.MustCompile(`^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$`)
 
-// Only read public manifests from the two fixed module folders. Never forward
+// Only read public manifests from the fixed module folders. Never forward
 // request headers, session cookies or the household's installed versions.
 func (a *app) latestVersion(ctx context.Context, id string) string {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://raw.githubusercontent.com/agreyjay/yuvomi-plus/main/modules/"+id+"/module.json", nil)
@@ -54,7 +54,7 @@ func (a *app) updates(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
 	versions := map[string]moduleVersion{}
-	for _, id := range []string{adminModule, cleaningModule} {
+	for _, id := range append([]string{adminModule}, featureModules...) {
 		row := moduleVersion{Latest: a.latestVersion(ctx, id)}
 		if v, ok := who.installed[id]; ok {
 			row.Installed = &v

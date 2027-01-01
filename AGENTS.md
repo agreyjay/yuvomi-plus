@@ -20,7 +20,7 @@ These instructions apply throughout this repository. Read [README.md](README.md)
 
 **One product, one repository, one companion container, one SQLite database and one backup system. Each feature registers independently in Yuvomi.**
 
-- Keep shared administration in Yuvomi Plus (`yuvomi-plus`), with a household settings sheet and no sidebar entry. Zone Cleaning (`zone-cleaning`) owns its sidebar entry and widget. Give each feature its own manifest, permissions, API prefix and installable ZIP. Add features only when requested. Document fresh installs.
+- Keep shared administration in Yuvomi Plus (`yuvomi-plus`), with a household settings sheet and no sidebar entry. Zone Cleaning (`zone-cleaning`) owns its sidebar entry and widget. Expenses (`expenses`) owns a separate sidebar entry for recurring bills, subscriptions and shared categories. Keep income, accounts and budgeting outside this feature. Store money as integer cents and use household calendar months. Give each feature its own manifest, permissions, API prefix and installable ZIP. Add features only when requested. Document fresh installs.
 - Run all features in one companion container. Share session checks, persistence and scheduling where needed. Keep each feature's rules and tests together. Avoid building a plugin framework for hypothetical tools.
 - Store Plus data in one shared SQLite database per household. Give each feature its own table prefix, such as `cleaning_plan` and `cleaning_events` for Zone Cleaning. Choose a storage layout that fits how the feature reads and updates its data.
 - Each feature owns its data validation, schema migrations and backup coverage. When adding or changing persistent data, update the shared backup and restore logic and its tests in the same change.
