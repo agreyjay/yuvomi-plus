@@ -12,8 +12,12 @@ export async function render(container,context={}){
  const localDay=()=>data.day
  const display=i=>people.find(p=>p.id===i)?.name||'Member #'+i
  const mayUndo=e=>data.write&&(data.admin||e.actor===actor)
- const root=document.createElement('div')
- root.className='zp';container.replaceChildren(root)
+ const body=document.createElement('div')
+ body.className='app-page__body'
+ const root=document.createElement('section')
+ root.className='zp page-section page-measure'
+ body.append(root)
+ container.replaceChildren(body)
  const el=(parent,tag,cls='',text)=>{
   const a=document.createElement(tag);a.className=cls
   if(text!=null)a.textContent=text

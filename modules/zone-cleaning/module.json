@@ -2,12 +2,13 @@
   "manifestVersion": 1,
   "id": "zone-cleaning",
   "name": "Zone Cleaning",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Yuvomi Plus · Shared room checklists by weekday. Requires the Plus service.",
   "entry": "index.js",
   "style": "style.css",
   "icon": "home",
   "accent": "#6744bd",
+  "page": { "composition": "reading", "width": "reading" },
   "menu": { "show": true, "label": "Zone Cleaning", "icon": "home", "order": 100 },
   "capabilities": {
     "permissions": {
