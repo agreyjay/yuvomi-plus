@@ -110,7 +110,7 @@ Back up before updating. Record the current image revision with `docker inspect 
 3. Assign one room to two zones on the same weekday. Set a task to every other week. Use Preview week to check placement, then return to Today.
 4. Use separate household accounts to finish different tasks. Refresh both pages. Check attribution, read-only restrictions and undo. If writes return 403, check module permissions, the exact origin and secure cookies.
 5. Recreate the Plus container with the same mount. Confirm edits and history persist. Disable Yuvomi Plus and verify Zone Cleaning still works while transfers are refused. Re-enable Yuvomi Plus, then disable Zone Cleaning and verify its data and online transfers are inaccessible. Re-enable both and check the saved plan.
-6. Create a Biweekly routine linked to a room. Verify that its deadline is the Sunday of the following week. Check it off under Today and confirm it leaves the outstanding list while remaining in Routines and History. Undo it from History and check that it returns.
+6. Create a Biweekly routine linked to a room. Verify that its deadline is the Sunday of the following week. Check it off under Today and confirm it leaves the outstanding list while remaining in Routines and History. Undo it from History and check that it returns. Open Biweekly and add a second routine. Reorder the tasks, reload and verify the order within Biweekly. Check that the groups remain in frequency order.
 7. In a disposable test household, download a JSON backup. Rename a room and complete a task. Restore the file, reopen Yuvomi Plus and confirm the original room name, routines and history are back.
 
 ## Backup and recovery
