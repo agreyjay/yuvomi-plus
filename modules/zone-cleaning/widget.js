@@ -14,6 +14,6 @@ export async function renderWidget(container, { app, signal }) {
   detail.textContent = next ? next.r.name + ' · ' + next.t.name :
     rows.length ? 'All caught up' : 'No tasks today'
   button.append(title, detail)
-  button.onclick = () => app.navigate('/m/yuvomi-plus')
+  button.onclick = () => app.navigate('/m/zone-cleaning')
   container.replaceChildren(button)
 }

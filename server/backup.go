@@ -36,11 +36,11 @@ func (d backupData) checksum() string {
 }
 
 func (a *app) transfer(w http.ResponseWriter, r *http.Request) error {
-	restore := r.URL.Path == prefix+"restore"
+	restore := r.URL.Path == adminPrefix+"restore"
 	if restore && r.Method != "POST" || !restore && r.Method != "GET" && r.Method != "HEAD" {
 		return status(405)
 	}
-	who, err := a.authenticate(r)
+	who, err := a.authenticate(r, adminModule)
 	if err != nil {
 		return err
 	}

@@ -29,10 +29,24 @@ func fixture(t *testing.T) *app {
 		}
 		switch r.URL.Path {
 		case "/api/v1/auth/me":
-			role := map[string]string{"reader": "read", "admin": "write", "member": "write", "disabled": "write"}[name]
-			fmt.Fprintf(w, `{"user":{"id":1,"display_name":"Alex"},"permissions":{"admin":%t,"modules":{"ext:yuvomi-plus":%q}}}`, name == "admin", role)
+			type grants struct {
+				admin          bool
+				cleaning, plus string
+			}
+			role := map[string]grants{
+				"reader":          {false, "read", "none"},
+				"member":          {false, "write", "write"},
+				"admin":           {true, "write", "write"},
+				"disabled":        {true, "write", "write"},
+				"plus-off":        {true, "write", "write"},
+				"cleaning-only":   {true, "write", "none"},
+				"plus-only":       {true, "none", "write"},
+				"plus-reader":     {true, "write", "read"},
+				"cleaning-reader": {true, "read", "write"},
+			}[name]
+			fmt.Fprintf(w, `{"user":{"id":1,"display_name":"Alex"},"permissions":{"admin":%t,"modules":{"ext:zone-cleaning":%q,"ext:yuvomi-plus":%q}}}`, role.admin, role.cleaning, role.plus)
 		case "/api/v1/modules":
-			fmt.Fprintf(w, `{"data":[{"id":"yuvomi-plus","enabled":%t,"status":"enabled"}]}`, name != "disabled")
+			fmt.Fprintf(w, `{"data":[{"id":"zone-cleaning","enabled":%t,"status":"enabled"},{"id":"yuvomi-plus","enabled":%t,"status":"enabled"}]}`, name != "disabled", name != "plus-off")
 		case "/api/v1/family/members":
 			io.WriteString(w, `{"data":[{"id":2,"display_name":"Sam","email":"private@example.test"}]}`)
 		default:
@@ -46,7 +60,7 @@ func fixture(t *testing.T) *app {
 func TestAccess(t *testing.T) {
 	a := fixture(t)
 	get := func(name string, expected int) snapshot {
-		r := httptest.NewRequest("GET", prefix+"state", nil)
+		r := httptest.NewRequest("GET", cleaningPrefix+"state", nil)
 		if name != "" {
 			r.Header.Set("Cookie", "other=test; yuvomi.sid="+name)
 		}
@@ -71,11 +85,15 @@ func TestAccess(t *testing.T) {
 	get("blocked", 403)
 	get("disabled", 403)
 	get("offline", 503)
-	for _, name := range []string{"reader", "member", "admin"} {
+	get("plus-off", 200)
+	get("cleaning-only", 200)
+	get("plus-only", 403)
+	for _, name := range []string{"reader", "member", "admin", "plus-off", "cleaning-only"} {
+		a = fixture(t)
 		state := get(name, 200)
 		post := func(action, origin, token, csrf string, input any, expected int) {
 			body, _ := json.Marshal(input)
-			r := httptest.NewRequest("POST", prefix+action, bytes.NewReader(body))
+			r := httptest.NewRequest("POST", cleaningPrefix+action, bytes.NewReader(body))
 			r.Header.Set("Cookie", "yuvomi.sid="+name+"; "+csrfCookie+"="+token)
 			r.Header.Set("X-Plus-CSRF", csrf)
 			r.Header.Set("Origin", origin)
@@ -87,7 +105,7 @@ func TestAccess(t *testing.T) {
 			}
 		}
 		token := state.CSRF
-		input := map[string]any{"day": 0, "revision": 1, "task": state.Due[0][0].Task, "complete": true, "actor": 999}
+		input := map[string]any{"day": 0, "revision": state.Revision, "task": state.Due[0][0].Task, "complete": true, "actor": 999}
 		post("completion", "https://unrelated.example", token, token, input, 403)
 		post("completion", a.origin, "bad", token, input, 403)
 		post("completion", a.origin, token, "bad", input, 403)
@@ -116,12 +134,13 @@ func TestModuleBrowser(t *testing.T) {
 	for _, size := range []string{"780,1688", "802,900", "1280,900"} {
 		a := fixture(t)
 		mux := http.NewServeMux()
-		mux.Handle(prefix, a)
-		mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("../modules/yuvomi-plus"))))
+		mux.Handle(cleaningPrefix, a)
+		mux.Handle(adminPrefix, a)
+		mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("../modules"))))
 		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			http.SetCookie(w, &http.Cookie{Name: "yuvomi.sid", Value: "admin", Path: "/"})
 			w.Header().Set("Content-Type", "text/html")
-			io.WriteString(w, `<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/assets/style.css">
+			io.WriteString(w, `<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/assets/zone-cleaning/style.css">
 <style>
  /* Model Yuvomi's column flex shell, sidebar, page measure and body gutters. */
  body{margin:0}
@@ -132,9 +151,10 @@ func TestModuleBrowser(t *testing.T) {
 </style>
 <main class="app-page app-page--reading"></main><aside></aside>
 <script type="module">
-import { render } from '/assets/index.js'
-import { render as settings } from '/assets/settings.js'
-import { renderWidget } from '/assets/widget.js'
+import { render } from '/assets/zone-cleaning/index.js'
+import { render as adminEntry } from '/assets/yuvomi-plus/index.js'
+import { render as settings } from '/assets/yuvomi-plus/settings.js'
+import { renderWidget } from '/assets/zone-cleaning/widget.js'
 const root=document.querySelector('main')
 const click = name => {
  const button=root.querySelector('button[aria-label="'+name+'"]')
@@ -165,7 +185,7 @@ try {
  let destination
  await renderWidget(document.querySelector('aside'),{app:{navigate:path=>{destination=path}}})
  document.querySelector('aside button').click()
- check(destination==='/m/yuvomi-plus')
+ check(destination==='/m/zone-cleaning')
  check(document.querySelector('aside').innerText.includes('1 / 6'))
  click("History")
  click("Undo")
@@ -193,6 +213,11 @@ try {
  cleanup()
  const sheet=document.createElement('section')
  root.replaceChildren(sheet)
+ adminEntry(sheet)
+ check(!sheet.querySelector('input,button'))
+ sheet.replaceChildren()
+ settings(sheet,{section:'mine'})
+ check(!sheet.childElementCount)
  const leave=settings(sheet,{section:'household'})
  const [save,restore]=sheet.querySelectorAll('button')
  const input=sheet.querySelector('input')
