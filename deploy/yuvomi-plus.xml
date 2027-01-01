@@ -5,7 +5,7 @@
   <Registry>https://github.com/agreyjay/yuvomi-plus/pkgs/container/yuvomi-plus</Registry>
   <Network>bridge</Network>
   <Privileged>false</Privileged>
-  <Overview>Shared companion for Yuvomi Plus administration and Zone Cleaning. Use Bridge networking. Point both module paths on the private reverse proxy at the Unraid LAN address and the published API port.</Overview>
+  <Overview>Shared companion for Yuvomi Plus administration, Zone Cleaning and Expenses. Use Bridge networking. Point all three module paths on the private reverse proxy at the Unraid LAN address and the published API port.</Overview>
   <Category>Productivity:</Category>
   <ExtraParams>--read-only --cap-drop=ALL --security-opt=no-new-privileges</ExtraParams>
   <Config Name="Plus API port" Target="8080" Default="3334" Mode="tcp" Description="Host port for the private reverse proxy. Keep the container port at 8080 and restrict access to the proxy host." Type="Port" Display="always" Required="true" Mask="false">3334</Config>

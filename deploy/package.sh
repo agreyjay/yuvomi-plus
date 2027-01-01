@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 mkdir -p dist
-for id in yuvomi-plus zone-cleaning; do
+for id in yuvomi-plus zone-cleaning expenses; do
   rm -f "dist/$id.zip"
   (
     cd modules

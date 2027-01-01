@@ -19,10 +19,11 @@ type event struct {
 }
 
 type backupData struct {
-	Format string  `json:"format"`
-	Origin string  `json:"origin"`
-	Plan   plan    `json:"plan"`
-	Events []event `json:"events"`
+	Format   string       `json:"format"`
+	Origin   string       `json:"origin"`
+	Plan     plan         `json:"plan"`
+	Events   []event      `json:"events"`
+	Expenses *expenseData `json:"expenses,omitempty"`
 }
 
 type archive struct {
@@ -83,7 +84,7 @@ func (a *app) transfer(w http.ResponseWriter, r *http.Request) error {
 	}
 	w.Header().Set("X-Plus-Version", tag)
 	w.Header().Set("X-Plus-CSRF", who.CSRF)
-	http.SetCookie(w, &http.Cookie{Name: csrfCookie, Value: who.CSRF, Secure: true, HttpOnly: true, Path: "/", SameSite: http.SameSiteStrictMode})
+	setCSRFCookie(w, who.CSRF)
 	_, err = w.Write(data)
 	return err
 }
@@ -91,7 +92,19 @@ func (a *app) transfer(w http.ResponseWriter, r *http.Request) error {
 func (d backupData) valid(origin string, day int) bool {
 	// Validate references within the saved plan while retaining cycle anchors
 	// and assignments to people who have since left this household.
-	if d.Format != "yuvomi-plus/v1" || d.Origin != origin || d.Events == nil || !d.Plan.validate(d.Plan, nil, day/7) {
+	switch d.Format {
+	case "yuvomi-plus/v1":
+		if d.Expenses != nil {
+			return false
+		}
+	case "yuvomi-plus/v2":
+		if d.Expenses == nil || !d.Expenses.valid() {
+			return false
+		}
+	default:
+		return false
+	}
+	if d.Origin != origin || d.Events == nil || !d.Plan.validate(d.Plan, nil, day/7) {
 		return false
 	}
 	for _, r := range d.Plan.Rooms {
@@ -120,16 +133,19 @@ func (a *app) export() ([]byte, string, error) {
 		return nil, "", err
 	}
 	defer tx.Rollback()
-	d := backupData{Format: "yuvomi-plus/v1", Origin: a.origin, Events: []event{}}
+	expenses, err := readExpenses(tx)
+	if err != nil {
+		return nil, "", err
+	}
+	d := backupData{Expenses: &expenses, Format: "yuvomi-plus/v2", Origin: a.origin, Events: []event{}}
 	var raw []byte
-	var rev, seq int64
-	if err = tx.QueryRow("SELECT revision,body FROM cleaning_plan WHERE id=1").Scan(&rev, &raw); err != nil {
+	if err = tx.QueryRow("SELECT body FROM cleaning_plan WHERE id=1").Scan(&raw); err != nil {
 		return nil, "", err
 	}
 	if err = json.Unmarshal(raw, &d.Plan); err != nil {
 		return nil, "", err
 	}
-	rows, err := tx.Query("SELECT seq,day,task,name,room,actor,author,completed FROM cleaning_events ORDER BY seq")
+	rows, err := tx.Query("SELECT day,task,name,room,actor,author,completed FROM cleaning_events ORDER BY seq")
 	if err != nil {
 		return nil, "", err
 	}
@@ -137,7 +153,7 @@ func (a *app) export() ([]byte, string, error) {
 	size := len(raw)
 	for rows.Next() {
 		var e event
-		if err = rows.Scan(&seq, &e.Day, &e.Task, &e.Name, &e.Room, &e.Actor, &e.By, &e.Completed); err != nil {
+		if err = rows.Scan(&e.Day, &e.Task, &e.Name, &e.Room, &e.Actor, &e.By, &e.Completed); err != nil {
 			return nil, "", err
 		}
 		size += len(e.Task) + len(e.Name) + len(e.Room) + len(e.By) + 64
@@ -153,7 +169,8 @@ func (a *app) export() ([]byte, string, error) {
 	if len(data) > backupLimit {
 		return nil, "", status(413)
 	}
-	return data, fmt.Sprintf(`"%d-%d"`, rev, seq), err
+	tag, err := currentVersion(tx)
+	return data, tag, err
 }
 
 func (a *app) replace(d backupData, expected string) error {
@@ -189,11 +206,17 @@ func (a *app) replace(d backupData, expected string) error {
 			return err
 		}
 	}
+	// Version 1 archives predate Expenses and must never erase that feature.
+	if d.Expenses != nil {
+		if err = replaceExpenses(tx, *d.Expenses); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 
 func currentVersion(q interface{ QueryRow(string, ...any) *sql.Row }) (string, error) {
-	var rev, seq int64
-	err := q.QueryRow("SELECT revision,(SELECT coalesce(max(seq),0) FROM cleaning_events) FROM cleaning_plan WHERE id=1").Scan(&rev, &seq)
-	return fmt.Sprintf(`"%d-%d"`, rev, seq), err
+	var rev, seq, expenseRev int64
+	err := q.QueryRow("SELECT revision,(SELECT coalesce(max(seq),0) FROM cleaning_events),(SELECT revision FROM expense_revision WHERE id=1) FROM cleaning_plan WHERE id=1").Scan(&rev, &seq, &expenseRev)
+	return fmt.Sprintf(`"%d-%d-%d"`, rev, seq, expenseRev), err
 }

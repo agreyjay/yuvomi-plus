@@ -1,0 +1,17 @@
+{
+  "manifestVersion": 1,
+  "id": "expenses",
+  "name": "Expenses",
+  "version": "0.1.0",
+  "description": "Recurring household bills, subscriptions and payment schedules. Requires the Yuvomi Plus companion.",
+  "entry": "index.js",
+  "style": "style.css",
+  "icon": "receipt",
+  "accent": "#6744bd",
+  "page": { "composition": "reading", "width": "reading" },
+  "menu": { "show": true, "label": "Expenses", "icon": "receipt", "order": 110 },
+  "capabilities": {
+    "permissions": { "module": { "label": "Expenses", "icon": "receipt" } },
+    "api": { "prefix": "/api/extensions/expenses" }
+  }
+}

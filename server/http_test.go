@@ -30,23 +30,27 @@ func fixture(t *testing.T) *app {
 		switch r.URL.Path {
 		case "/api/v1/auth/me":
 			type grants struct {
-				admin          bool
-				cleaning, plus string
+				admin                    bool
+				cleaning, plus, expenses string
 			}
 			role := map[string]grants{
-				"reader":          {false, "read", "none"},
-				"member":          {false, "write", "write"},
-				"admin":           {true, "write", "write"},
-				"disabled":        {true, "write", "write"},
-				"plus-off":        {true, "write", "write"},
-				"cleaning-only":   {true, "write", "none"},
-				"plus-only":       {true, "none", "write"},
-				"plus-reader":     {true, "write", "read"},
-				"cleaning-reader": {true, "read", "write"},
+				"reader":          {false, "read", "none", "none"},
+				"member":          {false, "write", "write", "write"},
+				"admin":           {true, "write", "write", "write"},
+				"disabled":        {true, "write", "write", "write"},
+				"plus-off":        {true, "write", "write", "write"},
+				"cleaning-only":   {true, "write", "none", "none"},
+				"plus-only":       {true, "none", "write", "none"},
+				"plus-reader":     {true, "write", "read", "write"},
+				"cleaning-reader": {true, "read", "write", "write"},
+				"expenses-off":    {true, "write", "write", "write"},
+				"expenses-only":   {true, "none", "none", "write"},
+				"expenses-reader": {true, "write", "write", "read"},
+				"no-expenses":     {true, "write", "write", "none"},
 			}[name]
-			fmt.Fprintf(w, `{"user":{"id":1,"display_name":"Alex"},"permissions":{"admin":%t,"modules":{"ext:zone-cleaning":%q,"ext:yuvomi-plus":%q}}}`, role.admin, role.cleaning, role.plus)
+			fmt.Fprintf(w, `{"user":{"id":1,"display_name":"Alex"},"permissions":{"admin":%t,"modules":{"ext:zone-cleaning":%q,"ext:yuvomi-plus":%q,"ext:expenses":%q}}}`, role.admin, role.cleaning, role.plus, role.expenses)
 		case "/api/v1/modules":
-			fmt.Fprintf(w, `{"data":[{"id":"zone-cleaning","version":"0.9.0","enabled":%t,"status":"enabled"},{"id":"yuvomi-plus","version":"0.7.0","enabled":%t,"status":"enabled"}]}`, name != "disabled", name != "plus-off")
+			fmt.Fprintf(w, `{"data":[{"id":"zone-cleaning","version":"0.9.0","enabled":%t,"status":"enabled"},{"id":"yuvomi-plus","version":"0.7.0","enabled":%t,"status":"enabled"},{"id":"expenses","version":"0.1.0","enabled":%t,"status":"enabled"}]}`, name != "disabled", name != "plus-off", name != "expenses-off")
 		case "/api/v1/family/members":
 			io.WriteString(w, `{"data":[{"id":2,"display_name":"Sam","email":"private@example.test"}]}`)
 		default:
@@ -137,12 +141,13 @@ func TestModuleBrowser(t *testing.T) {
 		mux := http.NewServeMux()
 		mux.Handle(cleaningPrefix, a)
 		mux.Handle(adminPrefix, a)
+		mux.Handle(expensePrefix, a)
 		mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("../modules"))))
 		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			http.SetCookie(w, &http.Cookie{Name: "yuvomi.sid", Value: "admin", Path: "/"})
 			w.Header().Set("Content-Type", "text/html")
 			io.WriteString(w, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/assets/zone-cleaning/style.css">
-<style>
+<link rel="stylesheet" href="/assets/expenses/style.css"><style>
  /* Model Yuvomi's column flex shell, sidebar, page measure and body gutters. */
  body{margin:0}
  main.app-page{display:flex;flex-direction:column;--page-measure:760px}
@@ -153,6 +158,8 @@ func TestModuleBrowser(t *testing.T) {
 <main class="app-page app-page--reading"></main><aside></aside>
 <script type="module">
 import { render } from '/assets/zone-cleaning/index.js'
+import { monthNumber, next, due, schedule } from '/assets/expenses/schedule.js'
+import { render as expenses } from '/assets/expenses/index.js'
 import { render as adminEntry } from '/assets/yuvomi-plus/index.js'
 import { render as settings } from '/assets/yuvomi-plus/settings.js'
 import { renderWidget } from '/assets/zone-cleaning/widget.js'
@@ -316,7 +323,7 @@ try {
  runCheck.click()
  for(let i=0;i<200 && runCheck.disabled;i++)await new Promise(r=>setTimeout(r,10))
  const rows=updates.querySelectorAll('.yp-module')
- check(rows.length===2 && rows[0].textContent.includes('Current'))
+ check(rows.length===3 && rows[2].textContent.includes('Expenses') && rows[0].textContent.includes('Current'))
  check(rows[1].textContent.includes('Update available') && rows[1].textContent.includes('0.10.0'))
  check(sheet.scrollWidth<=sheet.clientWidth)
  let copied
@@ -387,6 +394,74 @@ try {
  click('History')
  check(root.innerText.includes('Clean vent'))
  finishPage()
+ const leap=monthNumber('2028-02')
+ const sample={start:'2027-12',day:31,period:2}
+ check(due(sample,leap).toISOString().startsWith('2028-02-29'))
+ check(due(sample,leap+12).toISOString().startsWith('2029-02-28'))
+ for(const period of [1,2,3,12]){
+  const row={...sample,period}
+  const start=monthNumber(row.start)
+  check(next(row,start-1)===start && next(row,start+1)===start+period)
+  for(let n=-1;n<=24;n++) check(schedule([row],start+n).length===(n>=0&&n%period===0?1:0))
+ }
+ const leaveExpenses=await expenses(root)
+ const exp=root.querySelector('.yp-exp')
+ const expClick=label=>{
+  const btn=Array.from(exp.querySelectorAll('button')).find(b=>(b.getAttribute('aria-label')||b.textContent)===label)
+  if(!btn||btn.disabled)throw Error('Missing '+label)
+  btn.click()
+ }
+ const saved=async()=>{
+  for(let i=0;i<200&&exp.hasAttribute('aria-busy');i++)await new Promise(r=>setTimeout(r,10))
+  if(exp.querySelector('.notice:not(:empty)'))throw Error(exp.innerText)
+  check(exp.scrollWidth<=exp.clientWidth && root.scrollWidth<=root.clientWidth)
+ }
+ const submitExpense=async()=>{
+  exp.querySelector('dialog:last-of-type form').requestSubmit()
+  await saved()
+ }
+ check(exp.querySelector('.money').textContent==='$0.00')
+ expClick('Bills')
+ expClick('+ Bill')
+ const fields=exp.querySelectorAll('input')
+ fields[0].value='Example <Water>'
+ fields[1].value='39.95'
+ expClick('+ Add category')
+ exp.querySelector('dialog:last-of-type input').value='Household'
+ await submitExpense()
+ check(fields[0].value==='Example <Water>')
+ check(exp.querySelectorAll('select')[1].selectedOptions[0].text==='Household')
+ await submitExpense()
+ check(exp.querySelector('.name b').textContent==='Example <Water>')
+ expClick('Subscriptions')
+ expClick('+ Subscription')
+ exp.querySelectorAll('input')[0].value='Books'
+ exp.querySelectorAll('input')[1].value='5.10'
+ exp.querySelectorAll('select')[2].value='3'
+ await submitExpense()
+ expClick('Overview')
+ check(exp.querySelector('.money').textContent==='$45.05')
+ expClick('Next month')
+ check(exp.querySelector('.money').textContent==='$39.95')
+ expClick('Back to this month')
+ expClick('Categories')
+ expClick('Remove Household')
+ exp.querySelector('dialog select').value='category-utilities'
+ await submitExpense()
+ expClick('Bills')
+ check(exp.innerText.includes('Utilities'))
+ exp.querySelector('.entry').click()
+ exp.querySelectorAll('input')[1].value='40.00'
+ await submitExpense()
+ expClick('Overview')
+ check(exp.querySelector('.money').textContent==='$45.10')
+ expClick('Subscriptions')
+ exp.querySelector('.entry').click()
+ expClick('Delete')
+ await saved()
+ check(!exp.querySelector('.entry'))
+ leaveExpenses()
+ check(!root.childElementCount)
  document.body.dataset.result='passed'
 } catch(e){document.body.dataset.result=String(e)+' '+e.stack}
 </script>`)

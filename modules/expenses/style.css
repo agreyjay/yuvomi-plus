@@ -1,0 +1,452 @@
+.yp-exp {
+  --ink: var(--color-text-primary, light-dark(#22211f, #faf7ff));
+  --muted: var(--color-text-secondary, light-dark(#676560, #c9c4d2));
+  --paper: var(--color-surface, light-dark(white, #282538));
+  --edge: var(--color-border, light-dark(#e4e2dc, #484259));
+  --soft: var(--color-surface-2, light-dark(#f3effa, #393051));
+  --accent: light-dark(#6542aa, #c7b0ff);
+  color: var(--ink);
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+  width: 100%;
+  max-width: var(--page-measure, 100%);
+  box-sizing: border-box;
+  min-width: 0;
+  padding-block: 12px 24px;
+}
+.yp-exp * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.yp-exp :is(h1, h2, h3, p) {
+  margin: 0;
+}
+.yp-exp h1 {
+  font-size: 29px;
+  letter-spacing: -1px;
+}
+.yp-exp h2 {
+  font-size: 21px;
+  letter-spacing: -0.65px;
+}
+.yp-exp h3 {
+  font-size: 16px;
+}
+.yp-exp :is(.line, nav, .pair, .actions, .month) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.yp-exp .line {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.yp-exp :is(small, .muted) {
+  font-size: 13px;
+  color: var(--muted);
+}
+.yp-exp nav {
+  border-bottom: 1px solid var(--edge);
+  margin: 14px 0 23px;
+  gap: 16px;
+}
+.yp-exp :is(button, input, select) {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.yp-exp button {
+  border: none;
+  background: none;
+  padding: 10px 13px;
+  font-weight: 600;
+  border-radius: 10px;
+  min-height: 40px;
+}
+.yp-exp button:enabled:hover {
+  background: var(--soft);
+}
+.yp-exp button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.yp-exp :focus-visible {
+  outline: 3px solid #9776de;
+  outline-offset: -2px;
+}
+.yp-exp nav button {
+  border-radius: 0;
+  color: var(--muted);
+  padding: 11px 7px;
+  border-bottom: 3px solid transparent;
+}
+.yp-exp nav .active {
+  border-color: #7956c3;
+  color: var(--ink);
+}
+.yp-exp .primary {
+  background: #6542aa;
+  color: white;
+}
+.yp-exp .primary:enabled:hover {
+  background: #4a3081;
+}
+.yp-exp .link {
+  color: var(--accent);
+  padding-inline: 4px;
+}
+.yp-exp .month button {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  padding: 0;
+  width: 36px;
+  min-height: 36px;
+  font-size: 21px;
+}
+.yp-exp .card {
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  border-radius: 19px;
+  overflow: hidden;
+  margin-top: 14px;
+}
+.yp-exp .hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  margin: 18px 0 26px;
+}
+.yp-exp .total {
+  color: white;
+  background:
+    radial-gradient(circle at 104% 135%, #977ad2 0 26%, #8260bf 26.3% 41%, transparent 41.4%),
+    linear-gradient(119deg, #482b7e, #7551b6);
+  padding: 24px 26px;
+}
+.yp-exp .money {
+  font-size: clamp(30px, 5cqi, 42px);
+  font-weight: 700;
+  letter-spacing: -1.5px;
+  line-height: 1.35;
+}
+.yp-exp .total small {
+  color: #f6f1ff;
+}
+.yp-exp .breakdown {
+  display: flex;
+  gap: 28px;
+  margin-top: 23px;
+  flex-wrap: wrap;
+}
+.yp-exp .breakdown b {
+  display: block;
+  font-size: 17px;
+}
+.yp-exp .dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 10px;
+  background: #bda6fe;
+  margin-right: 6px;
+}
+.yp-exp .mint {
+  background: #79dfc9;
+}
+.yp-exp .plot {
+  padding: 22px 24px 16px;
+}
+.yp-exp .bars {
+  display: flex;
+  gap: 4px;
+  align-items: end;
+  min-height: 142px;
+  margin-top: 6px;
+}
+.yp-exp .bars button {
+  padding: 0;
+  flex: 1;
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.yp-exp .bars button.sel {
+  color: var(--accent);
+  font-weight: 700;
+}
+.yp-exp .bar {
+  margin: 6px auto;
+  width: 62%;
+  background: light-dark(#ded4f1, #655384);
+  border-radius: 6px 6px 2px 2px;
+  overflow: hidden;
+}
+.yp-exp .bar div {
+  background: light-dark(#adddd4, #427268);
+}
+.yp-exp .sel .bar {
+  background: #805cc9;
+}
+.yp-exp .sel .bar div {
+  background: #42bfa7;
+}
+.yp-exp :is(.entry, .labels) {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) 123px 105px 15px;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  padding: 13px 0;
+  border-radius: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+.yp-exp .labels {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.yp-exp .table {
+  padding: 0 20px;
+}
+.yp-exp .entry {
+  border-top: 1px solid var(--edge);
+}
+.yp-exp .entry small {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+  margin-top: 2px;
+}
+.yp-exp .right {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.yp-exp .entry b {
+  font-weight: 600;
+}
+.yp-exp .tag {
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 7px;
+  padding: 4px 9px;
+  background: var(--soft);
+  color: var(--accent);
+  justify-self: start;
+}
+.yp-exp .sub {
+  background: light-dark(#e1f5ee, #1e4843);
+  color: light-dark(#166851, #adedd9);
+}
+.yp-exp .arrow {
+  color: var(--muted);
+  font-size: 19px;
+}
+.yp-exp .ico {
+  border-radius: 11px;
+  width: 37px;
+  height: 37px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: light-dark(var(--tint), color-mix(in srgb, var(--tint), white 60%));
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.yp-exp .ico svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.yp-exp .catalog {
+  grid-template-columns: minmax(0, 1fr) 135px 95px 100px 15px;
+}
+.yp-exp .foot {
+  margin-top: 20px;
+  border-top: 1px solid var(--edge);
+  padding-top: 10px;
+}
+.yp-exp dialog {
+  border: none;
+  border-radius: 20px;
+  width: min(440px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  padding: 22px;
+  color: var(--ink);
+  background: var(--paper);
+}
+.yp-exp dialog::backdrop {
+  background: #21143870;
+}
+.yp-exp label {
+  display: block;
+  margin-top: 16px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.yp-exp :is(input, select) {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: var(--paper);
+  font-size: 15px;
+  font-weight: 400;
+  margin-top: 5px;
+}
+.yp-exp input {
+  cursor: text;
+}
+.yp-exp form .pair > * {
+  flex: 1;
+}
+.yp-exp .actions {
+  justify-content: end;
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+.yp-exp .danger,
+.yp-exp .notice {
+  color: light-dark(#a23333, #ffa3ad);
+}
+.yp-exp .danger {
+  margin-right: auto;
+}
+.yp-exp .hint {
+  display: block;
+  margin-top: 12px;
+}
+.yp-exp .table .pair {
+  gap: 10px;
+}
+.yp-exp .entry .compact {
+  display: none;
+}
+.yp-exp .catrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 145px 94px;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+}
+.yp-exp .catrow + .catrow {
+  border-top: 1px solid var(--edge);
+}
+.yp-exp .catrow button {
+  color: var(--muted);
+  font-size: 13px;
+}
+.yp-exp .cathead p {
+  margin-top: 4px;
+}
+.yp-exp .empty {
+  padding: 22px 0;
+  color: var(--muted);
+}
+@container (max-width:680px) {
+  .yp-exp .hero {
+    grid-template-columns: 1fr;
+  }
+  .yp-exp .plot {
+    padding: 18px;
+  }
+  .yp-exp .total {
+    padding: 18px 20px;
+  }
+  .yp-exp .breakdown {
+    margin-top: 13px;
+  }
+  .yp-exp .bars {
+    min-height: 132px;
+  }
+  .yp-exp .month {
+    gap: 7px;
+  }
+  .yp-exp h2 {
+    font-size: 18px;
+  }
+  .yp-exp .primary {
+    font-size: 13px;
+    padding: 11px;
+  }
+  .yp-exp .table {
+    padding: 0 12px;
+  }
+  .yp-exp :is(.entry, .labels) {
+    grid-template-columns: 45px 1fr auto;
+    gap: 7px;
+  }
+  .yp-exp .catalog {
+    grid-template-columns: 1fr 64px auto;
+  }
+  .yp-exp :is(.entry, .labels) > :nth-child(3),
+  .yp-exp .arrow,
+  .yp-exp .entry .ico {
+    display: none;
+  }
+  .yp-exp .catalog > :nth-child(3) {
+    display: block;
+  }
+  .yp-exp .catalog > :nth-child(2) {
+    display: none;
+  }
+  .yp-exp .entry {
+    font-size: 13px;
+  }
+  .yp-exp .entry small {
+    font-size: 11px;
+  }
+  .yp-exp .entry .compact {
+    display: block;
+  }
+  .yp-exp nav {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .yp-exp nav button {
+    font-size: clamp(11px, 3.6cqi, 14px);
+    padding: 11px 2px;
+  }
+  .yp-exp .catrow {
+    grid-template-columns: 1fr auto;
+    gap: 0 6px;
+  }
+  .yp-exp .catrow small {
+    grid-column: 1;
+    padding-left: 40px;
+  }
+  .yp-exp .catrow button {
+    grid-column: 2;
+    grid-row: 1/3;
+    padding: 9px 3px;
+  }
+  .yp-exp .catrow .ico {
+    width: 30px;
+    height: 30px;
+  }
+  .yp-exp .cathead {
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+  .yp-exp .cathead > div {
+    display: contents;
+  }
+  .yp-exp .cathead p {
+    grid-column: 1/-1;
+    grid-row: 2;
+    margin: 0;
+  }
+}
+@media (max-width: 420px) {
+  .yp-exp form .pair {
+    display: block;
+  }
+}
