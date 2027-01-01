@@ -6,14 +6,18 @@ These examples use `192.0.2.10` for Unraid and `yuvomi.example.test` for the pri
 
 Both methods publish container port `8080` on the Docker host. Check that the selected host port (default `3334`) is available. Restrict access to the NPM host using network or Docker-aware firewall rules. Keep the port off the public internet.
 
-## 1. Build the local image
+## 1. Get the companion image
 
-From the Unraid terminal, use a temporary checkout for the build. Build the companion and install both modules from the same checkout. The example uses `main`. To test a pull request, substitute its branch name for `main`. Keep the source directory separate from the persistent SQLite data.
+Use `ghcr.io/agreyjay/yuvomi-plus:latest` on Linux amd64. Wait for the **publish** job in **Verify Plus** to succeed on main before the first pull.
+
+GitHub initially creates the [container package](https://github.com/agreyjay/yuvomi-plus/pkgs/container/yuvomi-plus) as private. The owner can allow anonymous pulls by choosing **Package settings → Change visibility → Public** if the image is intended for public distribution. For private access, run `docker login ghcr.io -u YOUR_GITHUB_USERNAME` on the Docker host and enter a classic personal access token with `read:packages` and access to the package at the password prompt. Keep credentials out of the template and Compose file.
+
+To check access and get the installation files, run the following in a fresh directory. The checkout supplies the template, Compose file and module folders. No local build is required.
 
 ```sh
-git clone --branch main --single-branch https://github.com/agreyjay/yuvomi-plus.git /tmp/yuvomi-plus
-cd /tmp/yuvomi-plus
-docker build -t yuvomi-plus:local .
+docker pull ghcr.io/agreyjay/yuvomi-plus:latest
+git clone --depth 1 https://github.com/agreyjay/yuvomi-plus.git
+cd yuvomi-plus
 ```
 
 Create a dedicated appdata directory. If it already exists, verify ownership and preserve its contents. The image runs as UID 1000. Use local storage with SQLite locking support, preferably a dedicated pool path. Keep this directory separate from Yuvomi's database and module files.
@@ -41,7 +45,7 @@ Omit trailing slashes on both origins. Use the address and port of **Yuvomi** fo
    cp -i deploy/yuvomi-plus.xml /boot/config/plugins/dockerMan/templates-user/my-yuvomi-plus.xml
    ```
 
-2. Under **Docker → Add Container**, select the user template **yuvomi-plus**. Use repository `yuvomi-plus:local` and network type **Bridge**.
+2. Under **Docker → Add Container**, select the user template **yuvomi-plus**. Use repository `ghcr.io/agreyjay/yuvomi-plus:latest` and network type **Bridge**.
 3. Set **Plus API port** to `3334` or another available host port. Leave the container target at `8080/tcp`. Enter the settings above and apply.
 4. Verify the mapping with `docker port yuvomi-plus 8080/tcp`.
 
@@ -57,7 +61,8 @@ Set `YUVOMI_URL` to the Yuvomi server’s reachable LAN address and published po
 
 ```sh
 docker compose config --quiet
-docker compose up -d --no-build --pull never
+docker compose pull
+docker compose up -d
 docker compose port yuvomi-plus 8080
 ```
 
@@ -90,6 +95,13 @@ Choose one method below. Each module has its own manifest. Use the same revision
 - **Folder**. Copy both module folders into Yuvomi's mounted Modules directory, usually `/mnt/user/appdata/yuvomi/modules/`. Each folder must contain its own readable `module.json`. This method works with web installation disabled.
 
 Review and enable both entries under **Settings → Modules → Active modules**. Configure household role permissions separately. Grant Zone Cleaning access to participating members and reserve Yuvomi Plus administration for administrators. Add **Cleaning today** to the dashboard if desired.
+
+## Update the companion
+
+- **Unraid**. For an existing local build, edit the container in Advanced View. Set **Repository** to `ghcr.io/agreyjay/yuvomi-plus:latest`, remove only `--pull=never` from **Extra Parameters**, and apply. Keep your data mount, network, ports and environment. For future updates use **Docker → Check for Updates** and apply the available update.
+- **Compose**. Use the current Compose file with your existing settings. Run `docker compose pull && docker compose up -d`. To pin a published revision, set `PLUS_IMAGE=ghcr.io/agreyjay/yuvomi-plus:sha-<full-commit-SHA>` in `.env`. The same image reference works in Unraid's **Repository** field.
+
+Back up before updating. Record the current image revision with `docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' yuvomi-plus` for a GHCR installation. Update changed module folders separately from the matching commit using step 4. A container update leaves Yuvomi's installed module files untouched.
 
 ## Acceptance checks
 

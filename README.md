@@ -7,7 +7,7 @@ Yuvomi Plus adds household tools to [Yuvomi](https://github.com/ulsklyc/yuvomi).
 | Zone Cleaning | Sidebar → Zone Cleaning | Shared checklists, scheduling, history and the Cleaning today widget |
 | Yuvomi Plus | Settings → Modules → Yuvomi Plus | Administrator backup and restore for the household |
 
-**Zone Cleaning 0.8.0 · Development build.** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and both modules against your installation. Build the companion locally. No image has been published.
+**Zone Cleaning 0.8.0 · Development build.** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and both modules against your installation. Unraid and Compose pull the companion from GitHub Container Registry (GHCR).
 
 [Installation and recovery](deploy/README.md) · [Yuvomi extension contract](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md)
 
@@ -80,6 +80,15 @@ Each module has its own permissions and enable switch. Disabling Yuvomi Plus hid
 The proxy routes both prefixes to the same companion. The service checks the session, permissions and enabled module list against Yuvomi on each request. A session-bound cookie/header pair and HTTPS origin check protect writes. Only Yuvomi admins with write access can change the plan. Members with write access can complete any due task. Assignment guides the Mine filter.
 
 A Go 1.26 service uses the standard HTTP library and a pure-Go SQLite driver. It calculates the current week and the next four weeks in the household time zone. Today, the dashboard, preview and completion API use that same schedule. The plan uses a revision to detect conflicting edits. Per-task events protect independent completions and retries. A stale save prompts a reload. Check the latest version before reapplying edits. Visible pages refresh every 30 seconds and on focus, except during editing.
+
+## Companion images
+
+After both verification jobs pass on a push to `main`, GitHub Actions publishes the tested Linux amd64 companion to [GHCR](https://github.com/agreyjay/yuvomi-plus/pkgs/container/yuvomi-plus). Pull requests and manual verification runs never publish. Only the publishing job gets package write access via the built-in GitHub token.
+
+- `ghcr.io/agreyjay/yuvomi-plus:latest` tracks the verified main branch for Unraid and Compose.
+- `ghcr.io/agreyjay/yuvomi-plus:sha-<full-commit-SHA>` selects a specific published build.
+
+The image contains the companion service. Install and update the two Yuvomi modules separately. See [registry access and updates](deploy/README.md#1-get-the-companion-image).
 
 ## Development
 
