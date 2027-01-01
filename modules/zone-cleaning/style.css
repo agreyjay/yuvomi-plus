@@ -71,3 +71,14 @@
 .zp .strip{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:8px 0}
 .zp .strip button{padding:6px 0;font-size:13px;border-radius:9px}
 @container(max-width:460px){.zp .hero{padding:14px 16px 22px}.zp .panel{padding-inline:12px}.zp .small{width:26px}.zp .group button{padding-inline:7px}.zp .open{gap:7px}.zp .strip button{font-size:12px}.zp .badge{width:29px;height:29px}.zp .eyebrow{font-size:10px}.zp .glass{padding-inline:8px}}
+.zp .routine .check{border-top:0;align-items:flex-start}
+.zp .routine-note,.zp .routine-dates{display:block;font-weight:400;font-size:14px}
+.zp .routine-dates{display:flex;gap:4px 16px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:6px}
+.zp .deadline{font-weight:650;color:var(--danger)}
+.zp .routines summary{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:44px;font-weight:650}
+.zp .routines summary::-webkit-details-marker{display:none}
+.zp .routines summary::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:0 4px 3px}
+.zp .routines[open] summary::after{transform:rotate(225deg);margin-block:4px 0}
+.zp .routines summary+.row{border-top:1px solid var(--edge)}
+.zp .pending{margin-inline-start:auto;font-size:13px;border-radius:20px;background:var(--soft);padding:4px 10px}
+@container(max-width:380px){.zp .nav{gap:2px;justify-content:space-between}.zp .nav button{font-size:14px;padding-inline:3px}}

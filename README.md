@@ -7,7 +7,7 @@ Yuvomi Plus adds household tools to [Yuvomi](https://github.com/ulsklyc/yuvomi).
 | Zone Cleaning | Sidebar → Zone Cleaning | Shared checklists, scheduling, history and the Cleaning today widget |
 | Yuvomi Plus | Settings → Modules → Yuvomi Plus | Administrator backup and restore for the household |
 
-**0.6.0 · Development build.** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and both modules against your installation. Build the companion locally. No image has been published.
+**0.7.0 · Development build.** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and both modules against your installation. Build the companion locally. No image has been published.
 
 [Installation and recovery](deploy/README.md) · [Yuvomi extension contract](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md)
 
@@ -20,6 +20,20 @@ The [Unraid template](deploy/yuvomi-plus.xml) uses Bridge networking and publish
 **Today** groups due tasks by zone and room. Switch between Everyone and Mine, or select One Thing to work through the list one item at a time. Mine includes unassigned tasks. The dashboard widget shows progress and the next task when loaded.
 
 **Zones** starts with seven editable weekday examples. An administrator can change the plan, share a room across zones, duplicate a room as an unassigned copy or move tasks between rooms. Removing a zone keeps its rooms. Deleting a room removes its tasks from every zone after confirmation.
+
+**Routines** groups periodic tasks by frequency. Administrators can add a name, notes, an optional room and household assignments. Start with **+ Routine**. A room link gives context without restricting the routine to the room’s weekdays. Removing a room keeps its routines and clears the link.
+
+| Frequency | Complete once during |
+| --- | --- |
+| Weekly | Monday through Sunday |
+| Monthly | One calendar month |
+| Quarterly | January–March, April–June, July–September or October–December |
+| Semiannual | January–June or July–December |
+| Annual | January–December |
+
+A new routine is available immediately. Complete it any day in the household period. The Routines tab shows the last completion and the current deadline or next availability. Changing frequency counts the last completion if it falls inside the new period. A missed period never creates extra work.
+
+Today shows outstanding routines in a collapsible list below the zone checklist, earliest deadline first. Mine includes your assignments and unassigned routines. Completed routines stay in Routines and History. Daily progress and Preview week count zone tasks separately. The widget shows the number of remaining routines alongside zone progress.
 
 **History** records the room and task names at completion and the person who finished the work. Members can undo their own completions today. Administrators can undo any completion today. The latest 500 active completions and all of today's completions are available in the interface. Earlier events remain in SQLite.
 
@@ -40,7 +54,7 @@ Enable both modules and sign in as an administrator with write access to both. O
 2. Make your test changes.
 3. Select the original file, choose **Restore backup** and confirm replacement. Reopen Zone Cleaning.
 
-The file includes the plan, assignments, schedule anchors and every completion and undo. It excludes Yuvomi accounts, sessions, permissions and dashboard settings. Use only trusted files from the same household at the same public origin. Member IDs are preserved. The checksum detects accidental changes and cannot prove who created a file.
+The file includes the plan, routines, assignments, schedule anchors and every completion and undo. It excludes Yuvomi accounts, sessions, permissions and dashboard settings. Use only trusted files from the same household at the same public origin. Member IDs are preserved. The checksum detects accidental changes and cannot prove who created a file.
 
 Restore replaces all Plus data in one transaction. Changes made while confirming cancel the restore. There is no automatic undo or server-side copy. Download another backup first if you want to keep changes. The limit is 8 MiB. For larger backups or upgrades use the [offline recovery procedure](deploy/README.md#offline-backup-and-recovery).
 
@@ -52,7 +66,7 @@ Each household has one SQLite database at `/data/plus.sqlite` in the companion c
 
 | Zone Cleaning table | Contents |
 | --- | --- |
-| `cleaning_plan` | One revisioned JSON document containing zones, rooms, tasks, assignments and schedules |
+| `cleaning_plan` | One revisioned JSON document containing zones, rooms, tasks, routines, assignments and schedules |
 | `cleaning_events` | One row per completion or undo, including the household day, task, room and person |
 
 Each module has its own permissions and enable switch. Disabling Yuvomi Plus hides the settings sheet and blocks online backup and restore. Zone Cleaning continues to work. Disabling Zone Cleaning blocks its API and online transfers of its data. Both switches preserve stored records.
@@ -82,7 +96,7 @@ docker build -t yuvomi-plus:local .
 
 Packaging produces `dist/yuvomi-plus.zip` and `dist/zone-cleaning.zip`. Install each ZIP separately. Use the matching service from the same commit. To run the service outside Docker, set `TZ`, `PUBLIC_ORIGIN`, `YUVOMI_URL` and an absolute writable `DATA_FILE`, then run `go run ./server`. Keep port 8080 private to the proxy. Use disposable test data.
 
-Tests use temporary SQLite databases and a local HTTP fixture standing in for Yuvomi. They cover weekday boundaries, shared rooms, concurrent writes, authorization, retries, restart and backup restoration. The browser test uses both modules and the dashboard widget against the fixture and skips when google-chrome is absent. The [deployment checklist](deploy/README.md#acceptance-checks) covers checks that need real infrastructure.
+Tests use temporary SQLite databases and a local HTTP fixture standing in for Yuvomi. They cover calendar periods, weekday boundaries, shared rooms, concurrent writes, authorization, retries, restart and backup restoration. The browser test uses both modules and the dashboard widget against the fixture and skips when google-chrome is absent. The [deployment checklist](deploy/README.md#acceptance-checks) covers checks that need real infrastructure.
 
 ## Project resources
 

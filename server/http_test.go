@@ -140,7 +140,7 @@ func TestModuleBrowser(t *testing.T) {
 		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			http.SetCookie(w, &http.Cookie{Name: "yuvomi.sid", Value: "admin", Path: "/"})
 			w.Header().Set("Content-Type", "text/html")
-			io.WriteString(w, `<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/assets/zone-cleaning/style.css">
+			io.WriteString(w, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/assets/zone-cleaning/style.css">
 <style>
  /* Model Yuvomi's column flex shell, sidebar, page measure and body gutters. */
  body{margin:0}
@@ -210,6 +210,49 @@ try {
  click('Tuesday')
  check(root.querySelector('[role=checkbox]').disabled)
  check(root.innerText.includes('Clean the microwave'))
+ click('Routines')
+ check(root.innerText.includes('No routines yet'))
+ click('+ Routine')
+ const setValue=(selector,value)=>{
+   const field=root.querySelector('dialog '+selector)
+   field.value=value
+   field.dispatchEvent(new Event(field.tagName==='SELECT'?'change':'input'))
+ }
+ setValue('input[type=text]','Clean filter')
+ setValue('select[aria-label=Frequency]','2')
+ setValue('select[aria-label="Room (optional)"]','1')
+ click('Sam')
+ root.querySelector('form').requestSubmit()
+ await wait()
+ checkLayout()
+ check(root.innerText.includes('Quarterly') && root.innerText.includes('Kitchen · Sam'))
+ click('Today')
+ check(!root.querySelector('details').open)
+ root.querySelector('summary').click()
+ check(root.innerText.includes('Clean filter'))
+ click('Mine')
+ check(!root.querySelector('details'))
+ click('Everyone')
+ root.querySelector('details').open=true
+ click('Clean filter')
+ await wait()
+ check(!root.querySelector('details'))
+ click('Routines')
+ check(root.innerText.includes('Next due'))
+ check(root.querySelector('[role=checkbox]').getAttribute('aria-checked')==='true')
+ click('History')
+ check(root.innerText.includes('Routine · Kitchen'))
+ click('Undo')
+ await wait()
+ click('Routines')
+ check(root.innerText.includes('Never completed'))
+ click('Edit Clean filter')
+ setValue('input[type=text]','Clean vent')
+ root.querySelector('form').requestSubmit()
+ await wait()
+ click('Clean vent')
+ await wait()
+ check(root.innerText.includes('Last done'))
  cleanup()
  const sheet=document.createElement('section')
  root.replaceChildren(sheet)
@@ -265,6 +308,16 @@ try {
  check(!input.files.length && !sheet.textContent.includes(filename))
  leave()
  check(!sheet.childElementCount)
+ const finishPage=await render(root)
+ click('Routines')
+ check(root.innerText.includes('Clean vent') && root.innerText.includes('Next due'))
+ click('Edit Clean vent')
+ click('Delete')
+ await wait()
+ check(root.innerText.includes('No routines yet'))
+ click('History')
+ check(root.innerText.includes('Clean vent'))
+ finishPage()
  document.body.dataset.result='passed'
 } catch(e){document.body.dataset.result=String(e)+' '+e.stack}
 </script>`)

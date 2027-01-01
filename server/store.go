@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	_ "modernc.org/sqlite"
 )
@@ -30,6 +31,7 @@ type record struct {
 	By    string `json:"by"`
 }
 type snapshot struct {
+	RoutineStatus map[string]routineState `json:"routineStatus"`
 	plan
 	identity
 	Revision int              `json:"revision"`
@@ -109,6 +111,11 @@ func apply(db *sql.DB, day int, who identity, action string, c change) (snapshot
 		}
 		switch action {
 		case "plan":
+			// An older client may omit the collection. Only an explicit empty
+			// array may remove the last routine.
+			if len(s.Routines) > 0 && c.Routines == nil {
+				return s, status(409)
+			}
 			if !c.validate(s.plan, who.Members, day/7) {
 				return s, status(400)
 			}
@@ -128,6 +135,9 @@ func apply(db *sql.DB, day int, who identity, action string, c change) (snapshot
 		default:
 			return s, status(404)
 		}
+	}
+	if err = s.routineStatus(tx); err != nil {
+		return s, err
 	}
 	if err = s.history(tx); err != nil {
 		return s, err
@@ -162,7 +172,12 @@ func (s snapshot) complete(tx *sql.Tx, c change) error {
 	if seq != c.Expected {
 		return status(409)
 	}
-	if *c.Complete {
+	if *c.Complete && strings.HasPrefix(c.Task, "routine-") {
+		name, roomName, err = s.routineCompletion(tx, c.Task)
+		if err != nil {
+			return err
+		}
+	} else if *c.Complete {
 		eligible := false
 		for _, row := range s.schedule(s.Day) {
 			if row.Task == c.Task {
