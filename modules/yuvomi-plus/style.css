@@ -118,3 +118,33 @@
   .yp-backup .yp-controls { flex-direction: column; gap: 10px; }
   .yp-backup .yp-picker { width: 100%; flex: none; }
 }
+
+.yp-updates { margin-top: 16px; }
+.yp-updates .yp-module {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--yp-edge);
+}
+.yp-updates .yp-state {
+  display: inline-block;
+  margin-inline-start: 8px;
+  color: var(--yp-muted);
+  font-size: 13px;
+}
+.yp-updates .yp-available {
+  border-radius: 8px;
+  padding: 3px 8px;
+  background: var(--yp-soft);
+  color: var(--yp-accent);
+  font-weight: 600;
+}
+.yp-updates .yp-copy { background: transparent; color: var(--yp-accent); border-color: var(--yp-edge); }
+.yp-updates .yp-copy:enabled:hover { background: var(--yp-soft); }
+.yp-updates .yp-url { display: block; width: 100%; margin-top: 8px; padding: 8px; }
+@container (max-width: 580px) {
+  .yp-updates .yp-module { flex-direction: column; align-items: stretch; padding: 16px 18px; }
+  .yp-updates .yp-state { display: table; margin: 4px 0 0; }
+}

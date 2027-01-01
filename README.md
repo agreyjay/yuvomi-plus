@@ -5,7 +5,7 @@ Yuvomi Plus adds household tools to [Yuvomi](https://github.com/ulsklyc/yuvomi).
 | Module | Where to find it | Purpose |
 | --- | --- | --- |
 | Zone Cleaning | Sidebar → Zone Cleaning | Shared checklists, scheduling, history and the Cleaning today widget |
-| Yuvomi Plus | Settings → Modules → Yuvomi Plus | Administrator backup and restore for the household |
+| Yuvomi Plus | Settings → Modules → Yuvomi Plus | Administrator module updates, backup and restore |
 
 **Zone Cleaning 0.9.0 · Development build.** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and both modules against your installation. Unraid and Compose pull the companion from GitHub Container Registry (GHCR).
 
@@ -48,6 +48,14 @@ A room inherits the union of its zones' weekdays. An empty task weekday selectio
 - Sharing a room between two Monday zones shows a task once, under the first matching zone. Reordering changes its placement. A completion belongs to the task and household day.
 - The next occurrence starts fresh. Missed tasks never accumulate. Schedule changes affect eligibility immediately and leave past records intact.
 - Preview week is read-only. No appointment times, countdowns, calendar entries or Yuvomi Tasks records are created.
+
+## Check for module updates
+
+Open **Settings → Modules → Yuvomi Plus → For the household** and select **Check for updates**. An administrator with write access to Yuvomi Plus can compare Yuvomi’s installed versions with the versions on the repository’s main branch. The check covers Yuvomi Plus and Zone Cleaning, including installed but disabled modules. It compares numeric versions, so changes without a version bump will not appear as updates.
+
+The companion requests two public manifests from `raw.githubusercontent.com` only when asked. No household data, credentials or installed versions go to GitHub. An unavailable manifest leaves the other result usable. The checker never downloads executable code or changes your installation.
+
+Use **Copy install URL** for the desired module and paste it into **Settings → Modules → Add custom module**. Check the incoming version, confirm replacement and re-enable the module. The URL follows main, so review the version again at install time. Update the companion through Unraid or Compose separately.
 
 ## Yuvomi Plus backup and restore
 

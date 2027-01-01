@@ -46,7 +46,7 @@ func fixture(t *testing.T) *app {
 			}[name]
 			fmt.Fprintf(w, `{"user":{"id":1,"display_name":"Alex"},"permissions":{"admin":%t,"modules":{"ext:zone-cleaning":%q,"ext:yuvomi-plus":%q}}}`, role.admin, role.cleaning, role.plus)
 		case "/api/v1/modules":
-			fmt.Fprintf(w, `{"data":[{"id":"zone-cleaning","enabled":%t,"status":"enabled"},{"id":"yuvomi-plus","enabled":%t,"status":"enabled"}]}`, name != "disabled", name != "plus-off")
+			fmt.Fprintf(w, `{"data":[{"id":"zone-cleaning","version":"0.9.0","enabled":%t,"status":"enabled"},{"id":"yuvomi-plus","version":"0.7.0","enabled":%t,"status":"enabled"}]}`, name != "disabled", name != "plus-off")
 		case "/api/v1/family/members":
 			io.WriteString(w, `{"data":[{"id":2,"display_name":"Sam","email":"private@example.test"}]}`)
 		default:
@@ -133,6 +133,7 @@ func TestModuleBrowser(t *testing.T) {
 	}
 	for _, size := range []string{"780,1688", "802,900", "1280,900"} {
 		a := fixture(t)
+		mockManifests(a, `{"id":"zone-cleaning","version":"0.10.0"}`)
 		mux := http.NewServeMux()
 		mux.Handle(cleaningPrefix, a)
 		mux.Handle(adminPrefix, a)
@@ -309,6 +310,23 @@ try {
  const input=sheet.querySelector('input')
  const message=sheet.querySelector('[role=status]')
  check(restore.disabled && sheet.scrollWidth<=sheet.clientWidth)
+ const updates=sheet.querySelector('.yp-updates')
+ const runCheck=updates.querySelector('button')
+ check(!updates.querySelector('.yp-module'))
+ runCheck.click()
+ for(let i=0;i<200 && runCheck.disabled;i++)await new Promise(r=>setTimeout(r,10))
+ const rows=updates.querySelectorAll('.yp-module')
+ check(rows.length===2 && rows[0].textContent.includes('Current'))
+ check(rows[1].textContent.includes('Update available') && rows[1].textContent.includes('0.10.0'))
+ check(sheet.scrollWidth<=sheet.clientWidth)
+ let copied
+ Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{copied=value}}})
+ await rows[1].querySelector('button').onclick()
+ check(copied==='https://github.com/agreyjay/yuvomi-plus/tree/main/modules/zone-cleaning')
+ navigator.clipboard.writeText=async()=>{throw Error('blocked')}
+ await rows[0].querySelector('button').onclick()
+ check(updates.querySelector('input').value==='https://github.com/agreyjay/yuvomi-plus/tree/main/modules/yuvomi-plus')
+ delete navigator.clipboard
  check(save.offsetHeight>=44 && getComputedStyle(save).display==='flex')
  input.focus()
  check(document.activeElement===input)

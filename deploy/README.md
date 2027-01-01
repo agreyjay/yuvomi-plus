@@ -103,6 +103,12 @@ Review and enable both entries under **Settings → Modules → Active modules**
 
 Back up before updating. Record the current image revision with `docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' yuvomi-plus` for a GHCR installation. Update changed module folders separately from the matching commit using step 4. A container update leaves Yuvomi's installed module files untouched.
 
+### Module version checks
+
+Update the companion before installing the Yuvomi Plus settings module. The existing administration proxy location covers `GET /api/extensions/yuvomi-plus/updates`. The companion needs outbound HTTPS to `raw.githubusercontent.com` for manual checks. No GitHub token or new proxy location is needed.
+
+Open **Settings → Modules → Yuvomi Plus → For the household → Check for updates**. Verify the installed versions against **Active modules → Details**. Use **Copy install URL** and the GitHub method in step 4 to replace each web-installed module individually. Confirm the incoming version and enable the replacement. For manually copied modules, update the folder directly.
+
 ## Acceptance checks
 
 1. From a signed-out session on the private HTTPS site, check that GET requests to `/api/extensions/zone-cleaning/state` and `/api/extensions/yuvomi-plus/backup` each return 401 after proxy access controls. A 404 or HTML page suggests an incorrect location or path rewrite. A 502 suggests a connectivity issue.
