@@ -1,39 +1,59 @@
 # Install on Unraid
 
-Use a test household first. This build requires a local Docker image and matching module files. The examples use a private HTTPS hostname, an existing user-defined Docker network shared with Nginx Proxy Manager (NPM), and a persistent local filesystem for SQLite. No public DNS, new hostname or host port is needed.
+Use a test household first. The Unraid template works with an independent Nginx Proxy Manager (NPM) host. Keep the existing Yuvomi proxy host and add one custom location for Plus. No additional hostname or public DNS entry is needed.
 
-## 1. Prepare the checkout
+These examples use `192.0.2.10` for Unraid and `yuvomi.example.test` for the private HTTPS site. Substitute your own addresses. Choose **one** deployment method.
 
-Download the branch archive from GitHub or clone this repository. Use the same revision for both the image and interface. Run the following from the extracted project root. Use a new, dedicated appdata directory. If it already exists, verify its owner and contents before proceeding.
+| Method | NPM forwards the Plus path to | Network requirement |
+| --- | --- | --- |
+| Unraid Docker tab (default) | `192.0.2.10:3334` | NPM can reach the Unraid private address |
+| Docker Compose (alternative) | `yuvomi-plus:8080` | NPM and Plus share a user-defined Docker network |
+
+## 1. Build the local image
+
+From the Unraid terminal, use a temporary checkout for the build. If you already built the same application revision, skip the build. Keep the source directory separate from the persistent SQLite data.
 
 ```sh
-mkdir -m 700 /mnt/user/appdata/yuvomi-plus && chown 1000:1000 /mnt/user/appdata/yuvomi-plus
+git clone --branch main --single-branch https://github.com/agreyjay/yuvomi-plus.git /tmp/yuvomi-plus
+cd /tmp/yuvomi-plus
 docker build -t yuvomi-plus:local .
 ```
 
-The Docker build compiles Go in a separate stage. The final image runs only the compiled binary as UID 1000. Keep this directory on local storage with SQLite locking support, preferably a dedicated pool path. Use the same path for the data mount below. Keep Plus data separate from Yuvomi's database and module directory.
+For a new installation, create a dedicated appdata directory. If it already exists, verify ownership and preserve its contents. The image runs as UID 1000. Use local storage with SQLite locking support, preferably a dedicated pool path. Keep this directory separate from Yuvomi's database and module files.
 
-## 2. Start one companion
+```sh
+mkdir -m 700 /mnt/user/appdata/yuvomi-plus && chown 1000:1000 /mnt/user/appdata/yuvomi-plus
+```
 
-Choose one method. NPM must resolve the container name `yuvomi-plus`. The companion must reach the existing Yuvomi server directly.
+## 2. Start the companion
 
-| Setting | Example | Meaning |
+| Setting | Example | Purpose |
 | --- | --- | --- |
-| PUBLIC_ORIGIN | https://planner.example.test | Exact browser HTTPS origin, without trailing slash |
-| YUVOMI_URL | http://yuvomi:3333 | Yuvomi's internal origin, without trailing slash. Use its actual container port or reachable private host and mapped port. |
-| TZ | America/New_York | IANA time zone for the household |
-| PLUS_DATA | /mnt/user/appdata/yuvomi-plus | Host directory mounted at /data |
-| PROXY_NETWORK | proxy | Existing private Docker network used by NPM |
+| `PUBLIC_ORIGIN` | `https://yuvomi.example.test` | Exact HTTPS origin used in the browser |
+| `YUVOMI_URL` | `http://192.0.2.10:3333` | Existing Yuvomi server reachable from Plus |
+| `TZ` | `America/New_York` | Household IANA time zone |
+| Plus data | `/mnt/user/appdata/yuvomi-plus` | Host directory mounted read/write at `/data` |
 
-Set the internal address to the same upstream that NPM uses for Yuvomi. Verify it is reachable from the Plus container. Use a trusted network for the internal hop since Plus forwards the Yuvomi session cookie. Keep one Plus instance per database. Keep the image local.
+Omit trailing slashes on both origins. Use the address and port of **Yuvomi** for `YUVOMI_URL`. In this example, Yuvomi listens on host port `3333` and Plus uses `3334`. Keep the internal connection trusted because Plus forwards the Yuvomi session cookie.
 
 ### Unraid Docker tab
 
-Copy [yuvomi-plus.xml](yuvomi-plus.xml) to `/boot/config/plugins/dockerMan/templates-user/my-yuvomi-plus.xml`. In Docker → Add Container select the user template, set Network Type to the existing NPM network, set the paths and variables above, and apply. Leave host ports unpublished. If Docker Manager requires pulling a registry image, use Compose instead.
+1. Check that host port `3334` is available. Bridge publishing can expose a port on all host interfaces. Restrict the chosen TCP port to the proxy host using appropriate network or Docker-aware firewall rules. Keep it off the public internet.
+2. From the checkout root, copy the [template](yuvomi-plus.xml) into Unraid's user templates.
 
-### Docker Compose
+   ```sh
+   cp -i deploy/yuvomi-plus.xml /boot/config/plugins/dockerMan/templates-user/my-yuvomi-plus.xml
+   ```
 
-With the Compose plugin available, copy `.env.example` to `.env` at the project root, edit it and run the following.
+3. Under **Docker → Add Container**, select the user template **yuvomi-plus**. Use repository `yuvomi-plus:local` and network type **Bridge**.
+4. Set **Plus API port** to `3334` or another available host port. Leave the container target at `8080/tcp`. Enter the settings above and apply.
+5. Verify the published mapping with `docker port yuvomi-plus 8080/tcp`. From the proxy host, run `curl -fsS http://192.0.2.10:3334/health`. Expect `{"ok":true}`. This checks connectivity only.
+
+**Updating an existing container** — Copying the XML does not change a running container. Save your current settings first. In **Docker → yuvomi-plus → Edit**, select **Bridge** and add a TCP port mapping from host `3334` to container `8080` if missing. Preserve the data mount and environment values, updating `YUVOMI_URL` if it used a Docker-only hostname. Apply and update NPM to match. A template-only change requires no image rebuild.
+
+### Docker Compose alternative
+
+The supplied Compose file keeps the shared network arrangement and publishes no host port. Use it when NPM can resolve `yuvomi-plus` on the same Docker network. Copy `.env.example` to `.env`, set `PROXY_NETWORK` to that network and `PLUS_DATA` to the host data directory. Set the other variables from the table. A Docker name in `YUVOMI_URL` works only when Plus can resolve and reach that name.
 
 ```sh
 docker compose config --quiet
@@ -41,18 +61,16 @@ docker compose up -d --no-build --pull never
 docker compose ps
 ```
 
-The health check tests the listener only. It does not verify Yuvomi authentication.
-
 ## 3. Route the API in Nginx Proxy Manager
 
-Edit the existing private HTTPS proxy host for Yuvomi. Leave the main destination unchanged. Add one Custom Location.
+Edit the existing private HTTPS proxy host for Yuvomi. Keep its main destination unchanged. Under **Custom Locations**, add one entry using the column for your deployment.
 
-| Field | Value |
-| --- | --- |
-| Location | `/api/extensions/zone-cleaning/` |
-| Scheme | `http` |
-| Forward hostname | `yuvomi-plus` |
-| Forward port | `8080` |
+| Field | Unraid Bridge | Shared network Compose |
+| --- | --- | --- |
+| Location | `/api/extensions/zone-cleaning/` | `/api/extensions/zone-cleaning/` |
+| Scheme | `http` | `http` |
+| Forward Hostname / IP | `192.0.2.10` | `yuvomi-plus` |
+| Forward Port | `3334` or your chosen host port | `8080` |
 
 Preserve the entire request path, Origin, cookies, Set-Cookie and X-Plus-CSRF header. Use no rewrite or cache. Retain the same private access restrictions on the custom location. If NPM uses an access list, verify it actually applies to this location. Keep all other requests, including module assets and login, routed to Yuvomi.
 
@@ -60,7 +78,7 @@ Direct IP access to the Yuvomi port bypasses this location. Use the HTTPS hostna
 
 ## 4. Install the interface
 
-- **GitHub install** — With web installation enabled, use Add custom module and paste the GitHub URL of the matching branch or tag. For this review branch use `https://github.com/agreyjay/yuvomi-plus/tree/feature/go-zone-cleaning/modules/zone-cleaning`. The module installer copies only the interface. Build the server from the same revision.
+- **GitHub install** — With web installation enabled, use Add custom module and paste the GitHub URL of the matching branch or tag. For a build from main use `https://github.com/agreyjay/yuvomi-plus/tree/main/modules/zone-cleaning`. The module installer copies only the interface. Build the server from the same revision.
 - **Folder install** — Copy `modules/zone-cleaning` into Yuvomi's mounted Modules directory, usually `/mnt/user/appdata/yuvomi/modules/`. The manifest should be at `modules/zone-cleaning/module.json`. Keep the files readable by Yuvomi.
 - **ZIP install** — Use the GitHub source archive directly for this build. Yuvomi v2.104.0 discovers the single module.json inside it and copies only the module folder. Alternatively, run `sh deploy/package.sh` and use the smaller `dist/zone-cleaning.zip`. With web installation enabled, upload the ZIP under Settings → Modules → Add custom module. The Yuvomi environment switch is `MODULES_ALLOW_WEB_INSTALL=true`. Folder installs work without that switch.
 

@@ -6,6 +6,8 @@ Optional household tools for [Yuvomi](https://github.com/ulsklyc/yuvomi) with on
 
 [Installation and recovery](deploy/README.md) · [Yuvomi extension contract](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md)
 
+The [Unraid template](deploy/yuvomi-plus.xml) uses Bridge networking and publishes TCP port `3334` by default. Nginx Proxy Manager can run on a separate host. The Compose example uses an existing shared Docker network.
+
 ## Zone Cleaning
 
 **Today** groups due tasks by zone and room. Switch between Everyone and Mine, or select One Thing to work through the list one item at a time. Mine includes unassigned tasks. The dashboard widget shows progress and the next task when loaded.
