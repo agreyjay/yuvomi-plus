@@ -2,7 +2,7 @@
 
 Optional household tools for [Yuvomi](https://github.com/ulsklyc/yuvomi) with one shared companion container. **Zone Cleaning** is the first module.
 
-**0.3.0 · Development build.** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and module against your installation. Build the companion locally. No image has been published.
+**0.4.0 · Development build.** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and module against your installation. Build the companion locally. No image has been published.
 
 [Installation and recovery](deploy/README.md) · [Yuvomi extension contract](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md)
 
@@ -24,6 +24,18 @@ A room inherits the union of its zones' weekdays. An empty task weekday selectio
 - Sharing a room between two Monday zones shows a task once, under the first matching zone. Reordering changes its placement. A completion belongs to the task and household day.
 - The next occurrence starts fresh. Missed tasks never accumulate. Schedule changes affect eligibility immediately and leave past records intact.
 - Preview week is read-only. No appointment times, countdowns, calendar entries or Yuvomi Tasks records are created.
+
+## Yuvomi Plus backup & restore
+
+With Zone Cleaning enabled, an administrator with write access can open **Settings → Modules → Yuvomi Plus → For the household**. The settings title comes from the module locale file. The sidebar still says Zone Cleaning. The direct path is `/settings/modules/ext/zone-cleaning`.
+
+1. Choose **Download backup** before testing. Keep the unencrypted JSON file private.
+2. Make your test changes.
+3. Select the original file, choose **Restore backup** and confirm replacement. Reopen Zone Cleaning.
+
+The file includes the plan, assignments, schedule anchors and every completion and undo. It excludes Yuvomi accounts, sessions, permissions and dashboard settings. Use only trusted files from the same household at the same public origin. Member IDs are preserved. The checksum detects accidental changes and cannot prove who created a file.
+
+Restore replaces all Plus data in one transaction. Changes made while confirming cancel the restore. There is no automatic undo or server-side copy. Download another backup first if you want to keep changes. The limit is 8 MiB. For larger backups or upgrades use the [offline recovery procedure](deploy/README.md).
 
 ## Architecture
 
