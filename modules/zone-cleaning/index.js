@@ -189,8 +189,11 @@ export async function render(container,context={}){
   const meta=[compact?frequencies[r.frequency]:null,room(r.room)?.name,r.people.map(display).join(' & ')||'Anyone']
   el(body,'span','hint',meta.filter(Boolean).join(' · '))
   if(r.notes)el(body,'span','routine-note',r.notes)
-  const dates=el(body,'span','routine-dates')
-  if(!compact)el(dates,'span','',state.last==null?'Never completed':'Last done '+dateLabel(state.last))
+  const dates=el(body,'span','hint routine-dates')
+  if(!compact){
+   const last=state.last==null?'Never completed':'Last done '+dateLabel(state.last)
+   dates.append(last+' · ')
+  }
   el(dates,'span',!state.done&&state.dueBy===localDay()?'deadline':'',
    state.done?'Next due '+dateLabel(state.next):state.dueBy===localDay()?'Due today':'Due by '+dateLabel(state.dueBy))
   if(!compact&&data.admin)btn(row,'Edit',()=>edit('routine',r),'link','Edit '+r.name)

@@ -1,13 +1,10 @@
 # Install Yuvomi Plus on Unraid
 
-Use a test household first. The Unraid template works with an independent Nginx Proxy Manager (NPM) host. Keep the existing Yuvomi proxy host and add two custom locations for Plus. No additional hostname or public DNS entry is needed.
+Use a test household first. The Unraid template and Docker Compose both use Bridge networking with an independent Nginx Proxy Manager (NPM) host. Keep the existing Yuvomi proxy host and add two custom locations for Plus. No additional hostname or public DNS entry is needed.
 
 These examples use `192.0.2.10` for Unraid and `yuvomi.example.test` for the private HTTPS site. Substitute your own addresses. Choose **one** deployment method.
 
-| Method | NPM forwards both paths to | Network requirement |
-| --- | --- | --- |
-| Unraid Docker tab (default) | `192.0.2.10:3334` | NPM can reach the Unraid private address |
-| Docker Compose (alternative) | `yuvomi-plus:8080` | NPM and Plus share a user-defined Docker network |
+Both methods publish container port `8080` on the Docker host. Check that the selected host port (default `3334`) is available. Restrict access to the NPM host using network or Docker-aware firewall rules. Keep the port off the public internet.
 
 ## 1. Build the local image
 
@@ -38,38 +35,42 @@ Omit trailing slashes on both origins. Use the address and port of **Yuvomi** fo
 
 ### Unraid Docker tab
 
-1. Check that host port `3334` is available. Bridge publishing can expose a port on all host interfaces. Restrict the chosen TCP port to the proxy host using appropriate network or Docker-aware firewall rules. Keep it off the public internet.
-2. From the checkout root, copy the [template](yuvomi-plus.xml) into Unraid's user templates.
+1. From the checkout root, copy the [template](yuvomi-plus.xml) into Unraid's user templates.
 
    ```sh
    cp -i deploy/yuvomi-plus.xml /boot/config/plugins/dockerMan/templates-user/my-yuvomi-plus.xml
    ```
 
-3. Under **Docker → Add Container**, select the user template **yuvomi-plus**. Use repository `yuvomi-plus:local` and network type **Bridge**.
-4. Set **Plus API port** to `3334` or another available host port. Leave the container target at `8080/tcp`. Enter the settings above and apply.
-5. Verify the published mapping with `docker port yuvomi-plus 8080/tcp`. From the proxy host, run `curl -fsS http://192.0.2.10:3334/health`. Expect `{"ok":true}`. This checks connectivity only.
+2. Under **Docker → Add Container**, select the user template **yuvomi-plus**. Use repository `yuvomi-plus:local` and network type **Bridge**.
+3. Set **Plus API port** to `3334` or another available host port. Leave the container target at `8080/tcp`. Enter the settings above and apply.
+4. Verify the mapping with `docker port yuvomi-plus 8080/tcp`.
 
 ### Docker Compose alternative
 
-The supplied Compose file keeps the shared network arrangement and publishes no host port. Use it when NPM can resolve `yuvomi-plus` on the same Docker network. Copy `.env.example` to `.env`, set `PROXY_NETWORK` to that network and `PLUS_DATA` to the host data directory. Set the other variables from the table. A Docker name in `YUVOMI_URL` works only when Plus can resolve and reach that name.
+Copy [`.env.example`](../.env.example) to `.env` in the checkout and replace the sample addresses before starting the service. Use the settings in the table above and set the following values.
+
+- `PLUS_BIND_IP` is the private IPv4 address of the Docker host running Plus, such as `192.0.2.10`. Use an address assigned to that host and reachable from NPM.
+- `PLUS_PORT` defaults to `3334`. Use the same port in both NPM locations.
+- `PLUS_DATA` is the host directory mounted at `/data`.
+
+Set `YUVOMI_URL` to the Yuvomi server’s reachable LAN address and published port, such as `http://192.0.2.10:3333`. Compose uses the default Docker bridge and requires no shared network with NPM.
 
 ```sh
 docker compose config --quiet
 docker compose up -d --no-build --pull never
-docker compose ps
+docker compose port yuvomi-plus 8080
 ```
 
 ## 3. Route the API in Nginx Proxy Manager
 
-Edit the existing private HTTPS proxy host for Yuvomi. Keep its main destination unchanged. Under **Custom Locations**, add two entries using the column for your deployment.
+From the NPM host, run `curl -fsS http://192.0.2.10:3334/health` with your own address and port. Expect `{"ok":true}`. This checks companion connectivity only.
 
-| Field | Unraid Bridge | Shared network Compose |
-| --- | --- | --- |
-| Administration location | `/api/extensions/yuvomi-plus/` | `/api/extensions/yuvomi-plus/` |
-| Zone Cleaning location | `/api/extensions/zone-cleaning/` | `/api/extensions/zone-cleaning/` |
-| Scheme | `http` | `http` |
-| Forward Hostname / IP | `192.0.2.10` | `yuvomi-plus` |
-| Forward Port | `3334` or your chosen host port | `8080` |
+Edit the existing private HTTPS proxy host for Yuvomi. Keep its main destination unchanged. Under **Custom Locations**, add both entries.
+
+| Location | Scheme | Forward Hostname / IP | Forward Port |
+| --- | --- | --- | --- |
+| `/api/extensions/yuvomi-plus/` | `http` | `192.0.2.10` | `3334` |
+| `/api/extensions/zone-cleaning/` | `http` | `192.0.2.10` | `3334` |
 
 Preserve the entire request path, Origin, cookies, Set-Cookie and both X-Plus-CSRF and X-Plus-Version headers. Allow HEAD for backup metadata and POST uploads up to 8 MiB for restore. Use no rewrite or cache. Retain the same private access restrictions on both locations. If NPM uses an access list, verify it applies to both locations. Keep all other requests, including module assets and login, routed to Yuvomi.
 
