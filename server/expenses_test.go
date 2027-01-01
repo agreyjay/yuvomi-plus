@@ -208,3 +208,75 @@ func TestSharedExpenseBackup(t *testing.T) {
 		t.Fatal("v2 accepted without expenses")
 	}
 }
+
+func TestExpenseCategoryEdit(t *testing.T) {
+	a := fixture(t)
+	_, s := expenseRequest(a, "admin", "", "", nil)
+	save := func(c expenseChange, want int) {
+		t.Helper()
+		c.Revision = s.Revision
+		code, next := expenseRequest(a, "admin", s.CSRF, a.origin, &c)
+		if code != want {
+			t.Fatal(c, code)
+		}
+		if code == 200 {
+			s = next
+		}
+	}
+	save(expenseChange{Action: "save", Item: sampleBill()}, 200)
+	bill := s.Items[0]
+	if _, err := a.db.Exec("ALTER TABLE expense_categories DROP COLUMN icon; PRAGMA user_version=2"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := migrate(a.db, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	backup := func() (archive, string) {
+		t.Helper()
+		raw, tag, err := a.export()
+		var file archive
+		if err != nil || json.Unmarshal(raw, &file) != nil || file.Checksum != file.Data.checksum() || !file.Data.valid(a.origin, 0) {
+			t.Fatal("export", err)
+		}
+		if file.Data.Expenses.Categories[0].Icon == "" && bytes.Contains(raw, []byte(`"icon":`)) {
+			t.Fatal("unexpected icon in old format")
+		}
+		return file, tag
+	}
+	old, _ := backup()
+	edit := expenseChange{Action: "editCategory", ID: bill.Category, Name: "Internet", Icon: "water"}
+	save(edit, 400)
+	edit.Name = "Water"
+	edit.Icon = "invalid"
+	save(edit, 400)
+	edit.Icon = "water"
+	edit.ID = ""
+	save(edit, 400)
+	edit.ID = bill.Category
+	save(edit, 200)
+	check := func(name, icon string) {
+		t.Helper()
+		_, state := expenseRequest(a, "admin", "", "", nil)
+		cat := state.Categories[0]
+		if cat.ID != bill.Category || cat.Name != name || cat.Icon != icon || state.Items[0] != bill {
+			t.Fatal(state)
+		}
+	}
+	check("Water", "water")
+	updated, tag := backup()
+	if err := a.replace(old.Data, tag); err != nil {
+		t.Fatal(err)
+	}
+	check("Utilities", "")
+	_, tag = backup()
+	if err := a.replace(updated.Data, tag); err != nil {
+		t.Fatal(err)
+	}
+	check("Water", "water")
+	updated.Data.Expenses.Categories[0].Icon = "invalid"
+	if updated.Data.valid(a.origin, 0) {
+		t.Fatal("accepted unknown icon")
+	}
+}

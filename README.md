@@ -4,17 +4,21 @@ Yuvomi Plus adds household tools to [Yuvomi](https://github.com/ulsklyc/yuvomi).
 
 | Module | Where to find it | Purpose |
 | --- | --- | --- |
+| Yuvomi Plus | Settings → Modules → Yuvomi Plus | Administrator module updates, backup and restore |
 | Zone Cleaning | Sidebar → Zone Cleaning | Shared checklists, scheduling, history and the Cleaning today widget |
 | Expenses | Sidebar → Expenses | Recurring bills, subscriptions, categories and a six-month outlook |
-| Yuvomi Plus | Settings → Modules → Yuvomi Plus | Administrator module updates, backup and restore |
 
-**Expenses 0.1.0 · Zone Cleaning 0.9.0 · Yuvomi Plus 0.8.0** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and all three modules against your installation. Unraid and Compose pull the companion from GitHub Container Registry (GHCR).
+**Yuvomi Plus 0.8.0 · Zone Cleaning 0.9.0 · Expenses 0.2.0** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and all three modules against your installation. Unraid and Compose pull the companion from GitHub Container Registry (GHCR).
 
 [Installation and recovery](deploy/README.md) · [Yuvomi extension contract](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md)
 
 The [Unraid template](deploy/yuvomi-plus.xml) and [Docker Compose](compose.yaml) both use Bridge networking. External Nginx Proxy Manager forwards all three API paths to the Docker host’s private IP on TCP port `3334` by default. Set `PLUS_BIND_IP` to that host IP when using Compose.
 
 ## Features
+
+### Yuvomi Plus
+
+Open **Settings → Modules → Yuvomi Plus → For the household** to [check for updates](#check-for-module-updates) or [back up and restore household data](#yuvomi-plus-backup-and-restore).
 
 ### Zone Cleaning
 
@@ -54,7 +58,7 @@ A room inherits the union of its zones' weekdays. An empty task weekday selectio
 
 **Overview** shows the full amounts due in the selected household month, split between bills and subscriptions. Select a bar to jump to that month. The six-month chart includes the selected month and the following five months. Its average is the sum of those six monthly totals divided by six. The payment schedule lists due dates in order.
 
-**Bills** and **Subscriptions** list company, category, frequency, next due date and amount. Their monthly averages divide each recurring amount by its period in months. These lists use today's household date even if you browse a different month on Overview.
+Look for the green Expenses icon in the sidebar. **Bills** and **Subscriptions** sort A–Z by company and list company, category, frequency, next due date and amount. Their monthly averages divide each recurring amount by its period in months. These lists use today's household date even if you browse a different month on Overview.
 
 Administrators with Expenses write access can add, edit and delete schedules. Other users granted Expenses access can see all amounts and categories. Select a company to edit the whole schedule. Editing or deleting a schedule changes earlier projections too. Expenses tracks scheduled amounts only. It has no income, accounts, budgets or payment ledger.
 
@@ -65,7 +69,7 @@ Administrators with Expenses write access can add, edit and delete schedules. Ot
 | First due month | Starts the cycle. For example, quarterly from November repeats in February, May and August. |
 | Day due | 1–31. A shorter month uses its last day, then the selected day resumes. |
 
-**Categories** starts with Utilities, Internet, Insurance, Entertainment, Software, Fitness, Home and Other. Bills and subscriptions share them. Add categories from the tab or while entering an expense. Removing a category in use requires choosing where to move its expenses. At least one category must remain. A fresh household has no sample charges.
+**Categories** and category menus sort A–Z. The starter categories are Entertainment, Fitness, Home, Insurance, Internet, Other, Software and Utilities. Bills and subscriptions share them. Add categories from the tab or while entering an expense. Select **Edit** beside a category to rename it or choose from 20 icons. Changes apply to every linked expense. Categories from older backups keep their original default icons. Removing a category in use requires choosing where to move its expenses. At least one category must remain. A fresh household has no sample charges.
 
 ## Check for module updates
 
@@ -97,7 +101,7 @@ Each household has one SQLite database at `/data/plus.sqlite` in the companion c
 | --- | --- |
 | `cleaning_plan` | One revisioned JSON document containing zones, rooms, tasks, routines, assignments and schedules |
 | `cleaning_events` | One row per completion or undo, including the household day, task, room and person |
-| `expense_categories` | Stable category IDs and unique names |
+| `expense_categories` | Stable category IDs, unique names and optional icon keys |
 | `expense_items` | Company, type, amount in cents, category ID, recurrence and first due month |
 | `expense_revision` | Expense edit counter used by saves and restore confirmation |
 

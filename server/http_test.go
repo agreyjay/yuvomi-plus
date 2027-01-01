@@ -445,7 +445,19 @@ try {
  check(exp.querySelector('.money').textContent==='$39.95')
  expClick('Back to this month')
  expClick('Categories')
- expClick('Remove Household')
+ const categoryNames=()=>Array.from(exp.querySelectorAll('.catrow strong'),el=>el.textContent)
+ check(categoryNames()[0]==='Entertainment')
+ expClick('Edit Household')
+ check(exp.querySelectorAll('.icon-list button').length===20)
+ expClick('Water')
+ const water=exp.querySelector('.icon-list [aria-pressed=true] path').getAttribute('d')
+ exp.querySelector('dialog input').value='Aqua'
+ await submitExpense()
+ check(categoryNames()[0]==='Aqua')
+ expClick('Bills')
+ check(exp.querySelector('.entry .ico path').getAttribute('d')===water && exp.innerText.includes('Aqua'))
+ expClick('Categories')
+ expClick('Remove Aqua')
  exp.querySelector('dialog select').value='category-utilities'
  await submitExpense()
  expClick('Bills')
@@ -460,6 +472,16 @@ try {
  expClick('Delete')
  await saved()
  check(!exp.querySelector('.entry'))
+ for(const type of ['Bill','Subscription']){
+  expClick(type+'s')
+  for(const company of ['Zeta','Alpha']){
+   expClick('+ '+type)
+   exp.querySelectorAll('input')[0].value=company
+   exp.querySelectorAll('input')[1].value='1.00'
+   await submitExpense()
+  }
+  check(exp.querySelector('.name b').textContent==='Alpha')
+ }
  leaveExpenses()
  check(!root.childElementCount)
  document.body.dataset.result='passed'

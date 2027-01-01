@@ -92,19 +92,23 @@ Choose one method below. Each module has its own manifest. Use the same revision
 | Zone Cleaning | `modules/zone-cleaning` | `dist/zone-cleaning.zip` |
 | Expenses | `modules/expenses` | `dist/expenses.zip` |
 
-- **GitHub**. For a build from main, paste each folder URL separately. Use [Yuvomi Plus](https://github.com/agreyjay/yuvomi-plus/tree/main/modules/yuvomi-plus), [Expenses](https://github.com/agreyjay/yuvomi-plus/tree/main/modules/expenses) and [Zone Cleaning](https://github.com/agreyjay/yuvomi-plus/tree/main/modules/zone-cleaning). For another branch or tag, use that revision's folder URLs.
+- **GitHub**. For a build from main, paste each folder URL separately. Use [Yuvomi Plus](https://github.com/agreyjay/yuvomi-plus/tree/main/modules/yuvomi-plus), [Zone Cleaning](https://github.com/agreyjay/yuvomi-plus/tree/main/modules/zone-cleaning) and [Expenses](https://github.com/agreyjay/yuvomi-plus/tree/main/modules/expenses). For another branch or tag, use that revision's folder URLs.
 - **ZIP**. Run `sh deploy/package.sh` in the checkout with zip and unzip installed. Upload the three archives separately.
 - **Folder**. Copy all three module folders into Yuvomi's mounted Modules directory, usually `/mnt/user/appdata/yuvomi/modules/`. Each folder must contain its own readable `module.json`. This method works with web installation disabled.
 
 Review and enable all three entries under **Settings → Modules → Active modules**. Configure household role permissions separately. Grant Zone Cleaning access to participating members and reserve Yuvomi Plus administration for administrators. Grant Expenses access only to members who may view all household amounts. Only administrators with write access can change them. Add **Cleaning today** to the dashboard if desired.
 
+## Updating Expenses from 0.1.0
+
+Take an [offline backup](#offline-backup-and-recovery), then [update the companion](#update-the-companion) before replacing and enabling **Expenses** 0.2.0. SQLite schema 3 adds an icon column to existing categories and preserves their IDs and assignments. Older v2 JSON backups still work. Keep the existing proxy locations and data mapping. Rollback requires the previous image, matching modules and the pre-upgrade data directory.
+
 ## Adding Expenses to an existing installation
 
 1. Download a Plus backup. Stop the companion and take an [offline copy](#offline-backup-and-recovery) of its entire data directory before updating. Record the current image and module versions.
 2. Add the Expenses proxy location in step 3 to the same upstream as Zone Cleaning. Keep both existing locations.
-3. Update the companion using the instructions below. Keep the existing `/data` mapping. On startup SQLite schema 1 upgrades to 2 in one transaction, adding only Expenses tables and an index. Existing cleaning tables stay intact. Check the health endpoint and container logs before continuing.
-4. Replace and enable **Yuvomi Plus** 0.8.0 and install and enable **Expenses** 0.1.0 using step 4. Leave an up-to-date Zone Cleaning installed. Grant permissions. All three modules must be enabled with administrator write access before using shared online backup or restore again.
-5. Verify the existing cleaning plan and history. Check Expenses and download a fresh v2 backup. For rollback, stop the container and restore the complete pre-upgrade data directory together with the old image and matching modules. An older image cannot open schema 2.
+3. Update the companion using the instructions below. Keep the existing `/data` mapping. On startup SQLite schema 1 upgrades to 3 in one transaction, adding only Expenses tables and an index. Existing cleaning tables stay intact. Check the health endpoint and container logs before continuing.
+4. Replace and enable **Yuvomi Plus** 0.8.0 and install and enable **Expenses** 0.2.0 using step 4. Leave an up-to-date Zone Cleaning installed. Grant permissions. All three modules must be enabled with administrator write access before using shared online backup or restore again.
+5. Verify the existing cleaning plan and history. Check Expenses and download a fresh v2 backup. For rollback, stop the container and restore the complete pre-upgrade data directory together with the old image and matching modules. An older image cannot open schema 3.
 
 ## Update the companion
 
@@ -121,13 +125,13 @@ Open **Settings → Modules → Yuvomi Plus → For the household → Check for 
 
 ## Acceptance checks
 
-1. From a signed-out session on the private HTTPS site, check that GET requests to `/api/extensions/zone-cleaning/state`, `/api/extensions/expenses/state` and `/api/extensions/yuvomi-plus/backup` each return 401 after proxy access controls. A 404 or HTML page suggests an incorrect location or path rewrite. A 502 suggests a connectivity issue.
+1. From a signed-out session on the private HTTPS site, check that GET requests to `/api/extensions/yuvomi-plus/backup`, `/api/extensions/zone-cleaning/state` and `/api/extensions/expenses/state` each return 401 after proxy access controls. A 404 or HTML page suggests an incorrect location or path rewrite. A 502 suggests a connectivity issue.
 2. Sign in as an administrator with write access to all three modules. Open **Zone Cleaning** in the sidebar and verify the seven starter zones. Confirm **Backup & Restore** appears under **Settings → Modules → Yuvomi Plus**. Yuvomi Plus has no sidebar item. Verify mobile width, keyboard navigation, light and dark themes, and widget navigation.
 3. Assign one room to two zones on the same weekday. Set a task to every other week. Use Preview week to check placement, then return to Today.
 4. Use separate household accounts to finish different tasks. Refresh both pages. Check attribution, read-only restrictions and undo. If writes return 403, check module permissions, the exact origin and secure cookies.
 5. Recreate the Plus container with the same mount. Confirm edits and history persist. Disable Yuvomi Plus and verify Zone Cleaning still works while transfers are refused. Re-enable Yuvomi Plus, then disable Zone Cleaning and verify its data and online transfers are inaccessible. Re-enable both and check the saved plan.
 6. Create a Biweekly routine linked to a room. Verify that its deadline is the Sunday of the following week. Check it off under Today and confirm it leaves the outstanding list while remaining in Routines and History. Undo it from History and check that it returns. Open Biweekly and add a second routine. Reorder the tasks, reload and verify the order within Biweekly. Check that the groups remain in frequency order.
-7. In a disposable household, add a quarterly bill and a monthly subscription. Check the totals and try a due day of 31 in February. Move both to a new category, remove that category with reassignment and verify the amounts. Check that a read-only user cannot edit. Disable Expenses and verify Zone Cleaning still works and backup is refused. Re-enable Expenses.
+7. In a disposable household, add a quarterly bill and a monthly subscription. Check the totals and try a due day of 31 in February. Move both to a new category. Rename it and change its icon. Verify both lists reflect the changes and sort by company. Remove the category with reassignment and verify the amounts. Check that a read-only user cannot edit. Disable Expenses and verify Zone Cleaning still works and backup is refused. Re-enable Expenses.
 8. Download a JSON backup. Rename a room, complete a task and change a subscription. Restore the file and verify both features, including categories and history.
 
 ## Backup and recovery
