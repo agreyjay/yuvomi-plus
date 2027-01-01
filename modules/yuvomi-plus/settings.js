@@ -1,38 +1,96 @@
 const base = '/api/extensions/yuvomi-plus/'
+const limit = 8 * 1024 * 1024
+
+function element(tag, className, text = '') {
+  const node = document.createElement(tag)
+  node.className = className
+  node.textContent = text
+  return node
+}
+
+function icon(path) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('width', 20)
+  svg.setAttribute('height', 20)
+  svg.setAttribute('aria-hidden', 'true')
+  const line = document.createElementNS(svg.namespaceURI, 'path')
+  line.setAttribute('d', path)
+  svg.append(line)
+  return svg
+}
+
+function sectionRow(title, description, symbol) {
+  const row = element('div', 'yp-row')
+  const mark = element('span', 'yp-icon')
+  mark.append(icon(symbol))
+  const text = element('div', 'yp-text')
+  text.append(element('h3', '', title), element('p', '', description))
+  row.append(mark, text)
+  return row
+}
 
 export function render(container, { section }) {
   if (section !== 'household') return
   const controller = new AbortController()
   const { signal } = controller
-  const element = (tag, text) => {
-    const node = document.createElement(tag)
-    node.textContent = text
-    return node
-  }
-  const download = element('button', 'Download backup')
-  const restore = element('button', 'Restore backup')
-  download.type = restore.type = 'button'
+  // Yuvomi loads the page stylesheet only on module pages. Keep the
+  // settings stylesheet inside this sheet so it leaves with the controls.
+  const style = document.createElement('link')
+  style.rel = 'stylesheet'
+  style.href = new URL('./style.css', import.meta.url).href
+  const panel = element('div', 'yp-backup')
+  const saveRow = sectionRow('Create a backup',
+    'Save your Zone Cleaning plan, assignments and history. Keep the JSON file private.',
+    'M4 5a8 3 0 1 0 16 0 8 3 0 1 0-16 0M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0')
+  const download = element('button', 'yp-action', 'Download backup')
+  download.prepend(icon('M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4'))
+  saveRow.append(download)
+
+  const restoreRow = sectionRow('Restore a backup',
+    'Use a file from this household. Restoring replaces all current Yuvomi Plus data.',
+    'M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2')
   const file = document.createElement('input')
   file.type = 'file'
   file.accept = '.json,application/json'
-  file.style.maxWidth = '100%'
-  file.setAttribute('aria-label', 'Yuvomi Plus backup file')
-  const chooser = element('p', '')
-  chooser.append(file)
-  const status = element('p', '')
+  file.setAttribute('aria-label', 'Choose a JSON backup file, up to 8 MiB')
+  const chooser = element('label', 'yp-picker')
+  const name = element('span', 'yp-name')
+  const detail = element('span', 'yp-detail')
+  chooser.append(icon('M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7ZM2 10h20'), name, detail, file)
+  const restore = element('button', 'yp-action yp-restore', 'Restore backup')
+  download.type = restore.type = 'button'
+  const controls = element('div', 'yp-controls')
+  controls.append(chooser, restore)
+  restoreRow.append(controls)
+  const status = element('p', 'yp-status')
   status.setAttribute('role', 'status')
-  container.replaceChildren(
-    element('h3', 'Backup & restore'),
-    element('p', 'Save the Zone Cleaning plan, assignments and full history. Both modules must be enabled. Keep the JSON file private.'),
-    download,
-    element('p', 'Restore a backup from this household. This replaces all current Yuvomi Plus data.'),
-    chooser, restore, status
-  )
-  restore.disabled = true
-  file.onchange = () => {
-    restore.disabled = !file.files.length
-    status.textContent = ''
+  panel.append(saveRow, restoreRow, status)
+  container.replaceChildren(style, panel)
+
+  function selectionError(selected) {
+    if (!selected.size) return 'This file is empty. Choose a backup from this household.'
+    if (selected.size > limit) return 'Choose a backup no larger than 8 MiB.'
+    if (!/\.json$/i.test(selected.name)) return 'Choose a JSON backup file.'
+    return ''
   }
+
+  function show(message, error = false) {
+    status.classList.toggle('yp-error', error)
+    status.textContent = message
+  }
+
+  function updateSelection() {
+    const selected = file.files[0]
+    const error = selected ? selectionError(selected) : ''
+    name.textContent = selected?.name || 'Choose JSON file'
+    detail.textContent = selected ? 'Change' : '8 MiB max'
+    chooser.classList.toggle('yp-selected', !!selected)
+    restore.disabled = !selected || !!error
+    show(error, !!error)
+  }
+  file.onchange = updateSelection
+  updateSelection()
 
   async function send(action, options) {
     const response = await fetch(base + action, { signal, cache: 'no-store', redirect: 'error', ...options })
@@ -40,26 +98,26 @@ export function render(container, { section }) {
     return response
   }
 
-  async function run(operation) {
+  async function run(progress, operation) {
     file.disabled = restore.disabled = download.disabled = true
-    status.textContent = 'Working…'
+    show(progress)
     try {
-      status.textContent = await operation()
+      show(await operation())
     } catch (error) {
-      if (!signal.aborted) status.textContent = ({
+      if (!signal.aborted) show(({
         400: 'Invalid backup. Choose an unchanged Yuvomi Plus file from this household.',
         401: 'Sign in again.',
         403: 'Check that Yuvomi Plus and Zone Cleaning are enabled and you have administrator write access to both.',
         409: 'Cleaning data changed. Review the current plan and history before trying again.',
         413: 'The backup exceeds the size limit. Check the proxy limit and the 8 MiB module limit.'
-      })[error.status] || 'Could not confirm the result. Check Zone Cleaning and the Plus service before retrying.'
+      })[error.status] || 'Could not confirm the result. Check Zone Cleaning and the Plus service before retrying.', true)
     } finally {
       file.disabled = download.disabled = false
-      restore.disabled = !file.files.length
+      restore.disabled = !file.files.length || !!selectionError(file.files[0])
     }
   }
 
-  download.onclick = () => run(async () => {
+  download.onclick = () => run('Preparing download…', async () => {
     const response = await send('backup')
     const blob = await response.blob()
     if (!response.headers.has('X-Plus-Version') || !blob.type.includes('application/json')) throw Error()
@@ -71,21 +129,26 @@ export function render(container, { section }) {
     return 'Download started.'
   })
 
-  restore.onclick = () => run(async () => {
+  restore.onclick = () => run('Checking backup…', async () => {
     const selected = file.files[0]
-    if (selected.size > 8 * 1024 * 1024) return 'Choose a file up to 8 MiB.'
     const current = await send('backup', { method: 'HEAD' })
     const token = current.headers.get('X-Plus-CSRF')
     const version = current.headers.get('X-Plus-Version')
     if (!token || !version) throw Error()
     if (!confirm('Replace the current plan and all cleaning history with ' + selected.name + '? This cannot be undone.')) return 'Restore cancelled.'
+    show('Restoring backup…')
     const response = await send('restore', {
       method: 'POST', body: selected,
       headers: { 'Content-Type': 'application/json', 'X-Plus-CSRF': token, 'X-Plus-Version': version }
     })
     if (response.status !== 204) throw Error()
     file.value = ''
+    updateSelection()
     return 'Backup restored. Reopen Zone Cleaning to see the restored data.'
   })
-  return () => controller.abort()
+  return () => {
+    controller.abort()
+    style.remove()
+    panel.remove()
+  }
 }
