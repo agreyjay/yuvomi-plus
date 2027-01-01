@@ -1,6 +1,6 @@
 # Working on Yuvomi Plus
 
-These instructions apply throughout this repository. Read [README.md](README.md) for the project scope and open design questions. Check for more specific guidance in the directories you change.
+These instructions apply throughout this repository. Read [README.md](README.md) for the project scope, accepted behavior and development commands. Check for more specific guidance in the directories you change.
 
 ## Before making changes
 
@@ -11,6 +11,8 @@ These instructions apply throughout this repository. Read [README.md](README.md)
 
 ## Project boundaries
 
+- Use Go for the companion service. Keep the browser module compatible with Yuvomi's native extension loader. Use GitHub-hosted runners for CI.
+- Zone Cleaning uses weekday assignments, optional task restrictions and one-to-four-week intervals. Keep times, countdowns and calendar integration out of this module.
 - Zone Cleaning is the first optional feature. Keep other features out of scope until requested.
 - Fit all Plus features into at most one additional container. Share session checks, persistence and scheduling when needed. Keep each feature's rules, data and tests together. Avoid building a plugin framework for hypothetical tools.
 - Preserve Yuvomi upgrades. Use the [extension contract for the target version](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md) and documented APIs. Never patch Yuvomi core, open its database or hide Plus data in unrelated modules.
@@ -38,11 +40,11 @@ Use Yuvomi's documented theme, layout and navigation conventions. Scope styles t
 
 ## Verification and handoff
 
-Use the checks relevant to the change. Discover commands from the repository's actual tooling. During the documentation phase, verify links, filenames and the final diff. Add reproducible build and test commands to the README when tooling lands.
+Use the checks relevant to the change. Discover commands from the repository's actual tooling. Run formatting, vet and race tests for Go changes. Verify module packaging and browser behavior for UI changes. Verify links and paths for documentation edits.
 
 | Change | Cases to cover |
 | --- | --- |
-| Scheduling | Rotation wraparound, partial weeks, month and year boundaries, leap days, daylight saving changes, skipped days and per-task intervals |
+| Scheduling | Shared rooms, overlapping zones, weekday restrictions, Monday boundaries, leap days, daylight saving changes and per-task intervals |
 | Access | Signed out, read-only, member, administrator, disabled feature and unavailable Yuvomi |
 | Persistence | Fresh setup, restart, upgrade, retry, simultaneous edits from two clients and preserved completion history |
 | Interface | Mobile and desktop layouts, keyboard access, empty plan, failed save, reconnect and navigation away |
