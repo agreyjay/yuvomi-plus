@@ -1,101 +1,136 @@
 package main
 
 import (
- "bytes"
- "encoding/json"
- "fmt"
- "io"
- "net/http"
- "net/http/httptest"
- "os/exec"
- "strings"
- "testing"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os/exec"
+	"strings"
+	"testing"
 )
 
-func fixture(t *testing.T)*app{
- upstream:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-  if len(r.Cookies())!=1{t.Error("unrelated cookies forwarded")}
-  cookie,err:=r.Cookie("yuvomi.sid")
-  if err!=nil{w.WriteHeader(401);return}
-  name:=cookie.Value
-  if name=="offline"{w.WriteHeader(500);return}
-  switch r.URL.Path{
-  case "/api/v1/auth/me":
-   role:=map[string]string{"reader":"read","admin":"write","member":"write","disabled":"write"}[name]
-   fmt.Fprintf(w,`{"user":{"id":1,"display_name":"Alex"},"permissions":{"admin":%t,"modules":{"ext:zone-cleaning":%q}}}`,name=="admin",role)
-  case "/api/v1/modules":
-   fmt.Fprintf(w,`{"data":[{"id":"zone-cleaning","enabled":%t,"status":"enabled"}]}`,name!="disabled")
-  case "/api/v1/family/members":io.WriteString(w,`{"data":[{"id":2,"display_name":"Sam","email":"private@example.test"}]}`)
-  default:w.WriteHeader(404)
-  }
- }))
- t.Cleanup(upstream.Close)
- return newApp(database(t,":memory:"),"https://planner.example.test",upstream.URL,func()int{return 0})
+func fixture(t *testing.T) *app {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(r.Cookies()) != 1 {
+			t.Error("unrelated cookies forwarded")
+		}
+		cookie, err := r.Cookie("yuvomi.sid")
+		if err != nil {
+			w.WriteHeader(401)
+			return
+		}
+		name := cookie.Value
+		if name == "offline" {
+			w.WriteHeader(500)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/v1/auth/me":
+			role := map[string]string{"reader": "read", "admin": "write", "member": "write", "disabled": "write"}[name]
+			fmt.Fprintf(w, `{"user":{"id":1,"display_name":"Alex"},"permissions":{"admin":%t,"modules":{"ext:zone-cleaning":%q}}}`, name == "admin", role)
+		case "/api/v1/modules":
+			fmt.Fprintf(w, `{"data":[{"id":"zone-cleaning","enabled":%t,"status":"enabled"}]}`, name != "disabled")
+		case "/api/v1/family/members":
+			io.WriteString(w, `{"data":[{"id":2,"display_name":"Sam","email":"private@example.test"}]}`)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	t.Cleanup(upstream.Close)
+	return newApp(database(t, ":memory:"), "https://planner.example.test", upstream.URL, func() int { return 0 })
 }
 
-func TestAccess(t *testing.T){
- a:=fixture(t)
- get:=func(name string,expected int)snapshot{
-  r:=httptest.NewRequest("GET",prefix+"state",nil)
-  if name!=""{r.Header.Set("Cookie","other=test; yuvomi.sid="+name)}
-  w:=httptest.NewRecorder()
-  a.ServeHTTP(w,r)
-  if w.Code!=expected||strings.Contains(w.Body.String(),"private@example"){t.Fatal(name,w.Code)}
-  var state snapshot
-  if expected==200{
-   if err:=json.Unmarshal(w.Body.Bytes(),&state);err!=nil{t.Fatal(err)}
-   c:=w.Result().Cookies()[0]
-   if !c.HttpOnly||!c.Secure||c.Value!=state.CSRF||c.Name!=csrfCookie{t.Fatal("csrf cookie")}
-  }
-  return state
- }
- get("",401)
- get("blocked",403)
- get("disabled",403)
- get("offline",503)
- for _,name:=range []string{"reader","member","admin"}{
-  state:=get(name,200)
-  post:=func(action,origin,token,csrf string,input any,expected int){
-   body,_:=json.Marshal(input)
-   r:=httptest.NewRequest("POST",prefix+action,bytes.NewReader(body))
-   r.Header.Set("Cookie","yuvomi.sid="+name+"; "+csrfCookie+"="+token)
-   r.Header.Set("X-Plus-CSRF",csrf)
-   r.Header.Set("Origin",origin)
-   r.Header.Set("Content-Type","application/json")
-   w:=httptest.NewRecorder()
-   a.ServeHTTP(w,r)
-   if w.Code!=expected{t.Fatalf("%s %s got %d want %d",name,action,w.Code,expected)}
-  }
-  token:=state.CSRF
-  input:=map[string]any{"day":0,"revision":1,"task":state.Due[0][0].Task,"complete":true,"actor":999}
-  post("completion","https://unrelated.example",token,token,input,403)
-  post("completion",a.origin,"bad",token,input,403)
-  post("completion",a.origin,token,"bad",input,403)
-  if name=="reader"{post("completion",a.origin,token,token,input,403);continue}
-  post("completion",a.origin,token,token,input,200)
-  if get(name,200).Log[0].Actor!=1{t.Fatal("spoofed actor")}
-  if name=="member"{post("plan",a.origin,token,token,state,403)}else{post("plan",a.origin,token,token,state,200)}
- }
+func TestAccess(t *testing.T) {
+	a := fixture(t)
+	get := func(name string, expected int) snapshot {
+		r := httptest.NewRequest("GET", prefix+"state", nil)
+		if name != "" {
+			r.Header.Set("Cookie", "other=test; yuvomi.sid="+name)
+		}
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		if w.Code != expected || strings.Contains(w.Body.String(), "private@example") {
+			t.Fatal(name, w.Code)
+		}
+		var state snapshot
+		if expected == 200 {
+			if err := json.Unmarshal(w.Body.Bytes(), &state); err != nil {
+				t.Fatal(err)
+			}
+			c := w.Result().Cookies()[0]
+			if !c.HttpOnly || !c.Secure || c.Value != state.CSRF || c.Name != csrfCookie {
+				t.Fatal("csrf cookie")
+			}
+		}
+		return state
+	}
+	get("", 401)
+	get("blocked", 403)
+	get("disabled", 403)
+	get("offline", 503)
+	for _, name := range []string{"reader", "member", "admin"} {
+		state := get(name, 200)
+		post := func(action, origin, token, csrf string, input any, expected int) {
+			body, _ := json.Marshal(input)
+			r := httptest.NewRequest("POST", prefix+action, bytes.NewReader(body))
+			r.Header.Set("Cookie", "yuvomi.sid="+name+"; "+csrfCookie+"="+token)
+			r.Header.Set("X-Plus-CSRF", csrf)
+			r.Header.Set("Origin", origin)
+			r.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			a.ServeHTTP(w, r)
+			if w.Code != expected {
+				t.Fatalf("%s %s got %d want %d", name, action, w.Code, expected)
+			}
+		}
+		token := state.CSRF
+		input := map[string]any{"day": 0, "revision": 1, "task": state.Due[0][0].Task, "complete": true, "actor": 999}
+		post("completion", "https://unrelated.example", token, token, input, 403)
+		post("completion", a.origin, "bad", token, input, 403)
+		post("completion", a.origin, token, "bad", input, 403)
+		if name == "reader" {
+			post("completion", a.origin, token, token, input, 403)
+			continue
+		}
+		post("completion", a.origin, token, token, input, 200)
+		if get(name, 200).Log[0].Actor != 1 {
+			t.Fatal("spoofed actor")
+		}
+		if name == "member" {
+			post("plan", a.origin, token, token, state, 403)
+		} else {
+			post("plan", a.origin, token, token, state, 200)
+		}
+	}
 }
 
 // Chrome treats localhost as a trustworthy origin for Secure cookies.
-func TestModuleBrowser(t *testing.T){
- chrome,err:=exec.LookPath("google-chrome")
- if err!=nil{t.Skip("Chrome unavailable")}
- for _,size:=range []string{"780,1688","1280,900"}{
- a:=fixture(t)
- mux:=http.NewServeMux()
- mux.Handle(prefix,a)
- mux.Handle("/assets/",http.StripPrefix("/assets/",http.FileServer(http.Dir("../modules/zone-cleaning"))))
- mux.HandleFunc("/",func(w http.ResponseWriter,r *http.Request){
-  http.SetCookie(w,&http.Cookie{Name:"yuvomi.sid",Value:"admin",Path:"/"})
-  w.Header().Set("Content-Type","text/html")
-  io.WriteString(w,`<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/assets/style.css"><main></main><aside></aside>
+func TestModuleBrowser(t *testing.T) {
+	chrome, err := exec.LookPath("google-chrome")
+	if err != nil {
+		t.Skip("Chrome unavailable")
+	}
+	for _, size := range []string{"780,1688", "1280,900"} {
+		a := fixture(t)
+		mux := http.NewServeMux()
+		mux.Handle(prefix, a)
+		mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("../modules/zone-cleaning"))))
+		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+			http.SetCookie(w, &http.Cookie{Name: "yuvomi.sid", Value: "admin", Path: "/"})
+			w.Header().Set("Content-Type", "text/html")
+			io.WriteString(w, `<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/assets/style.css"><main></main><aside></aside>
 <script type="module">
 import { render } from '/assets/index.js'
 import { renderWidget } from '/assets/widget.js'
 const root=document.querySelector('main')
-const click = name => root.querySelector('button[aria-label="'+name+'"]').click()
+const click = name => {
+ const button=root.querySelector('button[aria-label="'+name+'"]')
+ if(!button||button.disabled)throw Error('Cannot activate '+name)
+ button.click()
+}
 try {
  const cleanup=await render(root)
  const check=condition=>{if(!condition)throw Error("check failed")}
@@ -105,8 +140,8 @@ try {
  const button=root.querySelector('[role=checkbox]')
  button.click()
  async function wait(){
-  for(let i=0;i<200 && root.inert;i++)await new Promise(r=>setTimeout(r,20))
-  check(!root.inert)
+  for(let i=0;i<200 && root.querySelector('.zp').inert;i++)await new Promise(r=>setTimeout(r,20))
+  check(!root.querySelector('.zp').inert)
  }
  await wait()
  await renderWidget(document.querySelector('aside'),{})
@@ -127,6 +162,7 @@ try {
  root.querySelector('form').requestSubmit()
  await wait()
  click('Today')
+ click('One Thing')
  click('Preview week')
  click('Tuesday')
  check(root.querySelector('[role=checkbox]').disabled)
@@ -135,15 +171,19 @@ try {
  document.body.dataset.result='passed'
 } catch(e){document.body.dataset.result=String(e)+' '+e.stack}
 </script>`)
- })
- srv:=httptest.NewUnstartedServer(mux)
- a.origin="http://"+srv.Listener.Addr().String()
- srv.Start()
- defer srv.Close()
+		})
+		srv := httptest.NewUnstartedServer(mux)
+		a.origin = "http://" + srv.Listener.Addr().String()
+		srv.Start()
+		defer srv.Close()
 
-  scale:="1";if size=="780,1688"{scale="2"};out,err:=exec.Command(chrome,"--force-device-scale-factor="+scale,"--headless","--disable-gpu","--disable-background-networking","--user-data-dir="+t.TempDir(),"--window-size="+size,"--virtual-time-budget=8500","--dump-dom",srv.URL).Output()
-  if err!=nil||!bytes.Contains(out,[]byte(`data-result="passed"`)){
-   t.Fatalf("browser %s %v %.1200s",size,err,out)
-  }
- }
+		scale := "1"
+		if size == "780,1688" {
+			scale = "2"
+		}
+		out, err := exec.Command(chrome, "--force-device-scale-factor="+scale, "--headless", "--disable-gpu", "--disable-background-networking", "--user-data-dir="+t.TempDir(), "--window-size="+size, "--virtual-time-budget=8500", "--dump-dom", srv.URL).Output()
+		if err != nil || !bytes.Contains(out, []byte(`data-result="passed"`)) {
+			t.Fatalf("browser %s %v %.1200s", size, err, out)
+		}
+	}
 }

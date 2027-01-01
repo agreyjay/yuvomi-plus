@@ -2,6 +2,8 @@ name: Verify Plus
 on:
   push:
     branches: [main, feature/go-zone-cleaning]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,9 +19,11 @@ jobs:
         with:
           go-version: '1.26.x'
           cache: true
-      - name: Format review
+      - name: Check formatting and Chrome
         run: |
-          for f in server/*.go; do echo "FMT:$f:$(gofmt "$f" | gzip -n | base64 -w0)"; done
+          google-chrome --version
+          gofmt -d server
+          test -z "$(gofmt -l server)"
       - name: Verify modules and build
         run: |
           go version

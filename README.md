@@ -1,52 +1,55 @@
 # Yuvomi Plus
 
-Yuvomi Plus is a planned collection of optional household tools for [Yuvomi](https://github.com/ulsklyc/yuvomi). The first tool is **Zone Cleaning**. A household should be able to turn on the tools it uses and run them all with at most one additional container.
+Optional household tools for [Yuvomi](https://github.com/ulsklyc/yuvomi) with one shared companion container. **Zone Cleaning** is the first module.
 
-**Status — Design review.** This repository contains the project brief and development guidance. There is no installable release yet. The earlier interactive preview uses temporary sample data.
+**0.3.0 · Development build.** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and module against your installation. Build the companion locally. No image has been published.
+
+[Installation and recovery](deploy/README.md) · [Yuvomi extension contract](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md)
 
 ## Zone Cleaning
 
-Pick a few rooms to focus on, work through their checklists in short sessions, and see what the household has already done. When the rotation returns to a room, the checklist should show what needs attention again.
+**Today** groups due tasks by zone and room. Switch between Everyone and Mine, or select One Thing to work through the list one item at a time. Mine includes unassigned tasks. The dashboard widget shows progress and the next task when loaded.
 
-For example, a kitchen checklist might include wiping cabinet fronts every visit and cleaning the range hood every third visit. Anyone could wipe the cabinets, while one person takes responsibility for the hood. Finishing either task should update the household view and preserve who completed it and when.
+**Zones** starts with seven editable weekday examples. An administrator can change the plan, share a room across zones, duplicate a room as an unassigned copy or move tasks between rooms. Removing a zone keeps its rooms. Deleting a room removes its tasks from every zone after confirmation.
 
-### Planned features
+**History** records the room and task names at completion and the person who finished the work. Members can undo their own completions today. Administrators can undo any completion today. The latest 500 active completions and all of today's completions are available in the interface. Earlier events remain in SQLite.
 
-| Area | Intended behavior |
-| --- | --- |
-| Setup | Start with editable examples. Add, rename, reorder or remove zones, rooms and tasks. |
-| Rotation | Choose manual, daily, weekly, five-zone FlyLady monthly or custom scheduling. Preview upcoming dates and adjust the current zone. |
-| Recurrence | Reset tasks on each visit or give individual tasks their own frequency. Retain completion history across resets. |
-| Household | Mix shared tasks with individual assignments and see progress across devices. |
-| Focus | Show the current zone on the dashboard. Offer a countdown timer and One Thing mode for a single unfinished task. |
+### How weekdays work
 
-Cleaning lists stay within Zone Cleaning. They should work without creating entries in Yuvomi Tasks, Calendar or Notes.
+A room inherits the union of its zones' weekdays. An empty task weekday selection inherits all of them. Selecting weekdays restricts the task to the intersection. For example, if Kitchen is in Monday and Thursday zones, selecting Thursday for the microwave makes it appear only on Thursday.
 
-## How Plus fits into Yuvomi
+- Every occurrence means every eligible day. Intervals of two, three or four weeks use Monday as the week boundary and start in the week the interval is set.
+- Sharing a room between two Monday zones shows a task once, under the first matching zone. Reordering changes its placement. A completion belongs to the task and household day.
+- The next occurrence starts fresh. Missed tasks never accumulate. Schedule changes affect eligibility immediately and leave past records intact.
+- Preview week is read-only. No appointment times, countdowns, calendar entries or Yuvomi Tasks records are created.
 
-- Keep the standard Yuvomi installation and use its supported extension interfaces, accounts and permissions.
-- Let administrators enable tools independently. Turning a tool off should preserve its data.
-- Share infrastructure across tools. Adding a second tool should require no new container, database server or login.
-- Keep household data local and support private networks without public DNS or inbound internet access.
+## Architecture
 
-### Proposed deployment
+Each tool gets a native Yuvomi module entry, permission row and enable switch. All tools can share one Plus process and one persistent data directory. Disabling Zone Cleaning in Yuvomi blocks its service requests and retains its data. Only Zone Cleaning ships in this build.
 
-The initial target is **Yuvomi v2.104.0 on Unraid with Docker and Nginx Proxy Manager**. This is a compatibility target pending testing.
+The browser sends same-origin requests to `/api/extensions/zone-cleaning/`. The proxy routes this prefix to Plus. The service checks the session, permissions and enabled module list against Yuvomi on each request. A session-bound cookie/header pair and HTTPS origin check protect writes. Only Yuvomi admins with write access can change the plan. Members with write access can complete any due task. Assignment guides the Mine filter.
 
-The proposed companion service runs one Go process with a persistent SQLite database. Yuvomi serves the interface. The existing HTTPS proxy forwards each registered extension API path to the same companion service. The service checks the caller's Yuvomi session and permissions before accessing Plus data.
+A Go 1.26 service uses the standard HTTP library and a pure-Go SQLite driver. It calculates the current week and the next four weeks in the household time zone. Today, the dashboard, preview and completion API use that same schedule. The plan uses a revision to detect conflicting edits. Per-task events protect independent completions and retries. A stale save prompts a reload. Check the latest version before reapplying edits. Visible pages refresh every 30 seconds and on focus, except during editing. One database serves one household.
 
-Direct access to Yuvomi's own port bypasses those proxy rules. Shared features would need equivalent routing there. The interface should explain how to reach the working address if the service is unavailable.
+## Development
 
-### Decisions still open
+Use Go 1.26, a C compiler for the race detector and Chrome for the browser integration test. Packaging uses a POSIX shell, zip and unzip. Run from the checkout root.
 
-1. Should Plus use a single Yuvomi module with feature switches or separate module entries backed by the same service? Compare permissions, navigation and installation effort.
-2. How should the cleaning screen present today's focus, assignments and upcoming rotations?
-3. How should partial weeks, skipped days and schedule edits affect the next reset?
+```sh
+go mod download
+go mod verify
+go vet ./...
+go test -race -v ./...
+CGO_ENABLED=0 go build -o /tmp/yuvomi-plus ./server
+sh deploy/package.sh
+docker build -t yuvomi-plus:local .
+```
 
-## Installation and development
+The module archive is written to `dist/zone-cleaning.zip`. Use the matching service from the same commit. To run the service outside Docker, set `TZ`, `PUBLIC_ORIGIN`, `YUVOMI_URL` and an absolute writable `DATA_FILE`, then run `go run ./server`. Keep port 8080 private to the proxy. Use disposable test data.
 
-Build, installation, upgrade and recovery instructions will accompany the first tested implementation. Until then, no server configuration changes are needed.
+Tests use temporary SQLite databases and a local HTTP fixture standing in for Yuvomi. They cover weekday boundaries, shared rooms, concurrent writes, authorization, retries and restart. The browser test uses the real module and dashboard against the fixture and skips when google-chrome is absent. The [deployment checklist](deploy/README.md#acceptance-checks) covers checks that need real infrastructure.
 
-- [Repository guidance for coding agents](AGENTS.md)
-- [Yuvomi v2.104.0 extension guide](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md)
-- [Home Routines Focus Zones](https://www.homeroutines.com/help/zones/) — workflow reference
+## Project resources
+
+- [Agent guidance](AGENTS.md)
+- [MIT license](LICENSE)
