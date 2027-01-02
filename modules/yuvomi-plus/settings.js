@@ -253,7 +253,7 @@ function updatePanel(signal) {
       if (!signal.aborted) status.textContent = ({
         401: 'Sign in again to check for updates.',
         403: 'An administrator with Yuvomi Plus write access is required.',
-        404: 'Update the Yuvomi Plus companion to enable version checks.'
+        404: 'The update check was not found. Open Yuvomi at its HTTPS address, check the Yuvomi Plus proxy location, and make sure the companion is up to date.'
       })[error.status] || 'Could not check versions. Check the Plus service and retry.'
     } finally {
       check.disabled = false

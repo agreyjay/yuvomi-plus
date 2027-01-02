@@ -108,7 +108,7 @@ Until Yuvomi Plus is updated, its page doesn't say which features a download con
 ## Updating to the version check and backup format v3
 
 1. [Update the companion](#update-the-companion) first. The database schema stays at 3, and installed modules keep working.
-2. Replace and enable **Yuvomi Plus** 0.9.0, **Zone Cleaning** 0.11.0 and **Expenses** 0.3.0 using step 4. With an older companion, the two feature pages stay readable and pause changes.
+2. Replace and enable **Yuvomi Plus** 0.9.0 or later, **Zone Cleaning** 0.11.0 and **Expenses** 0.3.0 using step 4. With an older companion, the two feature pages stay readable and pause changes.
 3. Download a fresh backup. Older v1 and v2 files still restore.
 
 Yuvomi Plus 0.8.0 reports a v3 file as invalid, so update that module before restoring one. An older companion cannot restore v3 files. Keep a v2 file or an [offline backup](#offline-backup-and-recovery) if you may need to go back.
@@ -135,6 +135,14 @@ Back up before updating. Record the current image revision with `docker inspect 
 ### Module version checks
 
 Update the companion before installing the Yuvomi Plus settings module. The existing administration proxy location covers `GET /api/extensions/yuvomi-plus/updates`. The companion needs outbound HTTPS to `raw.githubusercontent.com` for manual checks. No GitHub token or new proxy location is needed.
+
+If the check is not found, open `/api/extensions/yuvomi-plus/updates` on your HTTPS Yuvomi address while signed in. The answer shows what to fix.
+
+| Response | Meaning |
+| --- | --- |
+| `{"error":"Not found.","code":404}` | Yuvomi answered. Add or correct the Yuvomi Plus proxy location in step 3, and avoid opening Yuvomi by its direct IP address. |
+| `{"status":404}` | An older companion answered. [Update it](#update-the-companion). |
+| `{"status":403}` | The current companion answered. This is expected when opening the address directly. |
 
 Open **Settings → Modules → Yuvomi Plus → For the household → Check for updates**. Verify the installed versions against **Active modules → Details**. Use **Copy install URL** and the GitHub method in step 4 to replace each web-installed module individually. Confirm the incoming version and enable the replacement. For manually copied modules, update the folder directly.
 
