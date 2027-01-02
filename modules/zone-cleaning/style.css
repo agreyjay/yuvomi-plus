@@ -89,3 +89,53 @@
  .zp .routine:has(.small) .check{flex:1 0 100%;padding-bottom:4px}
  .zp .routine .small{width:42px}
 }
+
+/* Dashboard mount. Keep the whole card a single keyboard target. */
+button.zcw {
+  --blue: light-dark(#0663c7, #90c6ff);
+  --muted: var(--color-text-secondary, light-dark(#546579, #b5cadf));
+  --line: var(--color-border, light-dark(#dae6f3, #3c526b));
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 16px;
+  box-sizing: border-box;
+  background: transparent;
+  border: 0;
+  color: var(--color-text-primary, inherit);
+  font: inherit;
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+  container-type: inline-size;
+}
+.zcw:focus-visible { outline: 3px solid var(--blue); outline-offset: -4px; border-radius: 12px }
+.zcw-header, .zcw-footer { display: flex; align-items: center; gap: 9px }
+.zcw-seal { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 9px; background: #0663c7; color: white }
+.zcw-seal svg { width: 18px; height: 18px }
+.zcw-title { font-size: 17px; font-weight: 650 }
+.zcw-count { margin-left: auto; background: var(--color-surface-2,light-dark(#edf2f7,#324256)); color: var(--muted); font-size: 13px; font-weight: 600; border-radius: 20px; padding: 4px 9px; white-space: nowrap }
+.zcw-track, .zcw-fill { display: block; height: 6px; border-radius: 5px; background: var(--line) }
+.zcw-fill { background: #0663c7 }
+.zcw-body { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; gap: 4px }
+.zcw-label { color: var(--blue); font-size: 13px; font-weight: 600 }
+.zcw-task, .zcw-room { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
+.zcw-task { font-size: 19px; font-weight: 650 }
+.zcw-room, .zcw-footer { font-size: 14px; color: var(--muted) }
+.zcw-room { -webkit-line-clamp: 1 }
+.zcw-footer { border-top: 1px solid var(--line); padding-top: 11px }
+.zcw-total { color: var(--blue); font-size: 17px; font-weight: 650 }
+button.zcw-short { gap: 5px; padding: 10px 14px }
+.zcw-short .zcw-label { display: none }
+.zcw-short .zcw-task { font-size: 15px; -webkit-line-clamp: 1 }
+.zcw-short .zcw-footer { padding-top: 3px }
+@container (max-width: 230px) {
+  .zcw-header { gap: 6px }
+  .zcw-title, .zcw-task { font-size: 15px }
+  .zcw-count { padding: 3px 6px }
+}

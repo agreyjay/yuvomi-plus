@@ -192,7 +192,13 @@ try {
  await wait()
  let destination
  await renderWidget(document.querySelector('aside'),{app:{navigate:path=>{destination=path}}})
- document.querySelector('aside button').click()
+ const tile=document.querySelector('aside')
+ tile.style.cssText='display:flex;flex-direction:column;width:414px;height:284px'
+ const widget=tile.querySelector('button')
+ check(widget.offsetHeight===284 && widget.scrollWidth<=414)
+ check(widget.querySelector('.zcw-task').textContent && widget.querySelector('.zcw-room').textContent)
+ check(Math.abs(parseFloat(widget.querySelector('.zcw-fill').style.width)-100/6)<0.01)
+ widget.click()
  check(destination==='/m/zone-cleaning')
  check(document.querySelector('aside').innerText.includes('1 / 6'))
  click("History")
@@ -293,7 +299,9 @@ try {
  click('Today')
  check(!root.querySelector('[aria-label="Dust blinds"]') && root.querySelector('[aria-label="Wash towels"]'))
  await renderWidget(document.querySelector('aside'),{app:{}})
- check(document.querySelector('aside').textContent.includes('1 routine remaining'))
+ check(tile.querySelector('.zcw-footer').textContent==='1 routine remaining')
+ tile.style.width='220px'
+ check(tile.scrollWidth<=220 && tile.scrollHeight<=284)
  click('Routines')
  click('Quarterly')
  const tasks=()=>Array.from(root.querySelectorAll('.routine .task'),e=>e.textContent).join(',')
