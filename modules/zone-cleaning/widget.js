@@ -13,7 +13,7 @@ export async function renderWidget(container, { app, signal }) {
   const detail = document.createElement('div')
   detail.textContent = next ? next.r.name + ' · ' + next.t.name :
     rows.length ? 'All caught up' : 'No tasks today'
-  const pending = (data.routines || []).filter(r => !data.routineStatus[r.id].done).length
+  const pending = (data.routines || []).filter(r => !data.routineStatus[r.id].offDay && !data.routineStatus[r.id].done).length
   if (pending) {
     const count = pending + (pending === 1 ? ' routine remaining' : ' routines remaining')
     detail.textContent = next ? detail.textContent + ' · ' + count : count

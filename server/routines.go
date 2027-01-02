@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"slices"
 	"time"
 )
 
@@ -14,14 +15,20 @@ type routine struct {
 	People    []int  `json:"people"`
 	Room      string `json:"room"`
 	Frequency string `json:"frequency"`
+	Days      []int  `json:"days,omitempty"`
 	Anchor    int    `json:"anchor,omitempty"` // Household week when Biweekly was selected.
 }
 
 type routineState struct {
-	Last  *int `json:"last"`
-	Done  bool `json:"done"`
-	DueBy int  `json:"dueBy"`
-	Next  int  `json:"next"`
+	OffDay bool `json:"offDay"`
+	Last   *int `json:"last"`
+	Done   bool `json:"done"`
+	DueBy  int  `json:"dueBy"`
+	Next   int  `json:"next"`
+}
+
+func (r routine) allowed(day int) bool {
+	return len(r.Days) == 0 || slices.Contains(r.Days, day%7)
 }
 
 var daysPerPeriod = map[string]int{"weekly": 7, "biweekly": 14}
@@ -72,7 +79,15 @@ func (s *snapshot) routineStatus(tx *sql.Tx) error {
 	}
 	for _, r := range s.Routines {
 		start, end := r.period(s.Day)
-		state := routineState{DueBy: end - 1, Next: end}
+		// Every period spans at least a week. Keep the calendar boundaries
+		// for completion history, but show the last and first eligible dates.
+		state := routineState{DueBy: end - 1, Next: end, OffDay: !r.allowed(s.Day)}
+		for state.DueBy > start && !r.allowed(state.DueBy) {
+			state.DueBy--
+		}
+		for state.Next < end+6 && !r.allowed(state.Next) {
+			state.Next++
+		}
 		if d, ok := last[r.ID]; ok {
 			state.Last = &d
 			state.Done = d >= start
@@ -88,6 +103,9 @@ func (s snapshot) routineCompletion(tx *sql.Tx, taskID string) (string, string, 
 	for _, r := range s.Routines {
 		if r.ID != taskID {
 			continue
+		}
+		if !r.allowed(s.Day) {
+			return "", "", status(409)
 		}
 		start, _ := r.period(s.Day)
 		var done bool

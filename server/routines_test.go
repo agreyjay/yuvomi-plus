@@ -127,7 +127,7 @@ func TestRoutineBackupAndHistoryLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := readState(t, a.db, day)
-	r := routine{ID: "routine-annual", Name: "Wash curtains", Frequency: "annual", People: []int{}}
+	r := routine{ID: "routine-annual", Name: "Wash curtains", Days: []int{day % 7}, Frequency: "annual", People: []int{}}
 	s.Routines = []routine{r}
 	s, err = apply(a.db, day, editor(), "plan", change{plan: s.plan, Day: day, Revision: s.Revision})
 	if err != nil {
@@ -162,10 +162,12 @@ func TestRoutineBackupAndHistoryLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	s = readState(t, a.db, day)
-	if len(s.Log) != 500 || !s.RoutineStatus[r.ID].Done || *s.RoutineStatus[r.ID].Last != day-2 {
+	if len(s.Routines[0].Days) != 1 || s.Routines[0].Days[0] != (day-2)%7 || len(s.Log) != 500 || !s.RoutineStatus[r.ID].Done || *s.RoutineStatus[r.ID].Last != day-2 {
 		t.Fatal(s.RoutineStatus)
 	}
 	for _, alter := range []func(*routine){
+		func(r *routine) { r.Days = []int{1, 1} },
+		func(r *routine) { r.Days = []int{7} },
 		func(r *routine) { r.Frequency = "daily" },
 		func(r *routine) { r.Room = "missing-room" },
 		func(r *routine) { r.People = []int{-2} },
@@ -311,5 +313,38 @@ func TestBiweeklyRoutine(t *testing.T) {
 	save()
 	if s.RoutineStatus[id].DueBy != day+13 || s.RoutineStatus[id].Done {
 		t.Fatal("new biweekly cycle", s.RoutineStatus)
+	}
+}
+
+func TestRoutineWeekdays(t *testing.T) {
+	db := database(t, filepath.Join(t.TempDir(), "plus.sqlite"))
+	day := dateDay("2024-02-26") // Monday before leap day
+	s := readState(t, db, day)
+	const id = "routine-filter"
+	s.Routines = []routine{{ID: id, Name: "Filter", Frequency: "monthly", Room: s.Rooms[0].ID, People: []int{}, Days: []int{1, 3}}}
+	s, err := apply(db, day, editor(), "plan", change{plan: s.plan, Day: day, Revision: s.Revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := s.RoutineStatus[id]
+	if !st.OffDay || st.DueBy != dateDay("2024-02-29") || st.Next != dateDay("2024-03-05") {
+		t.Fatal(st)
+	}
+	complete := func(d int) error {
+		_, err := apply(db, d, editor(), "completion", change{Day: d, Revision: s.Revision, Task: id, Complete: new(true)})
+		return err
+	}
+	if err := complete(day); !errors.Is(err, status(409)) {
+		t.Fatal("off day", err)
+	}
+	if err := complete(day + 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := complete(day + 3); !errors.Is(err, status(409)) {
+		t.Fatal("second completion", err)
+	}
+	st = readState(t, db, dateDay("2024-03-31")).RoutineStatus[id]
+	if st.Done || !st.OffDay || st.DueBy != dateDay("2024-03-28") || st.Next != dateDay("2024-04-02") || st.Last == nil || *st.Last != day+1 {
+		t.Fatal(st)
 	}
 }

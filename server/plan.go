@@ -161,7 +161,7 @@ func (p plan) validate(previous plan, members []person, week int) bool {
 			(r.Room != "" && !rooms[r.Room]) || (daysPerPeriod[r.Frequency] == 0 && monthsPerPeriod[r.Frequency] == 0) {
 			return false
 		}
-		if !unique(r.People, func(id int) bool { return id > 0 && (known[id] || slices.Contains(prior.People, id)) }) {
+		if (r.Days != nil && !unique(r.Days, weekday)) || !unique(r.People, func(id int) bool { return id > 0 && (known[id] || slices.Contains(prior.People, id)) }) {
 			return false
 		}
 		r.Anchor = 0

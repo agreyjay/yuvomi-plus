@@ -8,7 +8,7 @@ Yuvomi Plus adds household tools to [Yuvomi](https://github.com/ulsklyc/yuvomi).
 | Zone Cleaning | Sidebar → Zone Cleaning | Shared checklists, scheduling, history and the Cleaning today widget |
 | Expenses | Sidebar → Expenses | Recurring bills, subscriptions, categories and a six-month outlook |
 
-**Yuvomi Plus 0.8.0 · Zone Cleaning 0.9.0 · Expenses 0.2.0** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and all three modules against your installation. Unraid and Compose pull the companion from GitHub Container Registry (GHCR).
+**Yuvomi Plus 0.8.0 · Zone Cleaning 0.10.0 · Expenses 0.2.0** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and all three modules against your installation. Unraid and Compose pull the companion from GitHub Container Registry (GHCR).
 
 [Installation and recovery](deploy/README.md) · [Yuvomi extension contract](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md)
 
@@ -21,6 +21,8 @@ The [Unraid template](deploy/yuvomi-plus.xml) and [Docker Compose](compose.yaml)
 Open **Settings → Modules → Yuvomi Plus → For the household** to [check for updates](#check-for-module-updates) or [back up and restore household data](#yuvomi-plus-backup-and-restore).
 
 ### Zone Cleaning
+
+Open the blue Zone Cleaning icon in the sidebar. Update the companion before installing Zone Cleaning 0.10.0 to enable routine weekday limits.
 
 **Today** groups due tasks by zone and room. Switch between Everyone and Mine, or select One Thing to work through the list one item at a time. Mine includes unassigned tasks. The dashboard widget shows progress and the next task when loaded.
 
@@ -39,9 +41,11 @@ Use **+ Routine** to add a name, notes, an optional room and household assignmen
 | Semiannual | January–June or July–December |
 | Annual | January–December |
 
-A new routine is available immediately. Complete it any day in the household period. Each task in the group shows the last completion and the current deadline or next availability. Changing frequency counts the last completion if it falls inside the new period. A missed period never creates extra work.
+Under **Limit to selected weekdays**, leave every day clear to allow any day, or select the days when you can complete the routine. Existing routines keep their schedules. For example, a monthly routine limited to Fridays can be completed on any Friday, once for the whole month. The deadline is the last Friday, and the next period opens on the first Friday of the following month.
 
-Today shows outstanding routines in a collapsible list below the zone checklist, earliest deadline first. Mine includes your assignments and unassigned routines. Completed routines stay in Routines and History. Daily progress and Preview week count zone tasks separately. The widget shows the number of remaining routines alongside zone progress.
+The Routines tab keeps every task visible, with completion disabled on other days. Each task in the group shows the last completion and the current deadline or next availability. Changing frequency counts the last completion if it falls inside the new period. A missed period never creates extra work.
+
+Today shows outstanding routines eligible today in a collapsible list below the zone checklist, earliest deadline first. Mine includes your assignments and unassigned routines. Completed routines stay in Routines and History. Daily progress and Preview week count zone tasks separately. The widget shows the number of routines still available today alongside zone progress.
 
 **History** records the room and task names at completion and the person who finished the work. Members can undo their own completions today. Administrators can undo any completion today. The latest 500 active completions and all of today's completions are available in the interface. Earlier events remain in SQLite.
 
