@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "yuvomi-plus",
   "name": "Yuvomi Plus",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Check for module updates and back up or restore household data.",
   "entry": "index.js",
   "settings": { "entry": "settings.js", "sections": ["household"], "labelKey": "settings.title" },

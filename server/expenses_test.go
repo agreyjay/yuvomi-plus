@@ -134,15 +134,20 @@ func TestExpensesMigration(t *testing.T) {
 	}
 }
 
+type savedFile struct {
+	raw  []byte
+	Data backupData
+}
+
 func TestSharedExpenseBackup(t *testing.T) {
 	a := fixture(t)
-	backup := func() (archive, string) {
+	backup := func() (savedFile, string) {
 		t.Helper()
 		raw, tag, err := a.export()
-		var file archive
-		if err != nil || json.Unmarshal(raw, &file) != nil || file.Checksum != file.Data.checksum() || !file.Data.valid(a.origin, 0) {
-			t.Fatal("export", err)
+		if err != nil {
+			t.Fatal(err)
 		}
+		file := savedFile{raw, openBackup(t, a, raw)}
 		return file, tag
 	}
 	empty, oldTag := backup()
@@ -159,24 +164,23 @@ func TestSharedExpenseBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	full, tag := backup()
-	if len(full.Data.Expenses.Items) != 1 || len(full.Data.Events) != 1 {
+	if len(full.Data.Expenses.Items) != 1 || len(full.Data.Cleaning.Events) != 1 {
 		t.Fatal("incomplete archive")
 	}
 	legacy := empty.Data
-	legacy.Format = "yuvomi-plus/v1"
 	legacy.Expenses = nil
 	if !legacy.valid(a.origin, 0) || a.replace(legacy, tag) != nil {
 		t.Fatal("v1 restore")
 	}
 	preserved, tag := backup()
-	if len(preserved.Data.Expenses.Items) != 1 || len(preserved.Data.Events) != 0 {
+	if len(preserved.Data.Expenses.Items) != 1 || len(preserved.Data.Cleaning.Events) != 0 {
 		t.Fatal("v1 affected wrong data")
 	}
 	if err := a.replace(empty.Data, tag); err != nil {
 		t.Fatal(err)
 	}
 	cleared, tag := backup()
-	if cleared.Checksum != empty.Checksum {
+	if !bytes.Equal(cleared.raw, empty.raw) {
 		t.Fatal("empty restore")
 	}
 	if _, err := a.db.Exec("CREATE TRIGGER refuse_expense BEFORE INSERT ON expense_items BEGIN SELECT RAISE(ABORT,'test'); END"); err != nil {
@@ -186,7 +190,7 @@ func TestSharedExpenseBackup(t *testing.T) {
 		t.Fatal("expected rollback")
 	}
 	rolledBack, newTag := backup()
-	if rolledBack.Checksum != empty.Checksum || newTag != tag {
+	if !bytes.Equal(rolledBack.raw, empty.raw) || newTag != tag {
 		t.Fatal("partial restore")
 	}
 	if _, err := a.db.Exec("DROP TRIGGER refuse_expense"); err != nil {
@@ -196,16 +200,12 @@ func TestSharedExpenseBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	restored, _ := backup()
-	if restored.Checksum != full.Checksum {
+	if !bytes.Equal(restored.raw, full.raw) {
 		t.Fatal("round trip changed data")
 	}
 	full.Data.Expenses.Items[0].Category = "missing-id"
 	if full.Data.valid(a.origin, 0) {
 		t.Fatal("orphan accepted")
-	}
-	full.Data.Expenses = nil
-	if full.Data.valid(a.origin, 0) {
-		t.Fatal("v2 accepted without expenses")
 	}
 }
 
@@ -233,13 +233,13 @@ func TestExpenseCategoryEdit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	backup := func() (archive, string) {
+	backup := func() (savedFile, string) {
 		t.Helper()
 		raw, tag, err := a.export()
-		var file archive
-		if err != nil || json.Unmarshal(raw, &file) != nil || file.Checksum != file.Data.checksum() || !file.Data.valid(a.origin, 0) {
-			t.Fatal("export", err)
+		if err != nil {
+			t.Fatal(err)
 		}
+		file := savedFile{raw, openBackup(t, a, raw)}
 		if file.Data.Expenses.Categories[0].Icon == "" && bytes.Contains(raw, []byte(`"icon":`)) {
 			t.Fatal("unexpected icon in old format")
 		}

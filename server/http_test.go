@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -109,7 +110,7 @@ func TestAccess(t *testing.T) {
 			}
 		}
 		token := state.CSRF
-		input := map[string]any{"day": 0, "revision": state.Revision, "task": state.Due[0][0].Task, "complete": true, "actor": 999}
+		input := map[string]any{"day": 0, "revision": state.Revision, "task": state.Due[0][0].Task, "complete": true}
 		post("completion", "https://unrelated.example", token, token, input, 403)
 		post("completion", a.origin, "bad", token, input, 403)
 		post("completion", a.origin, token, "bad", input, 403)
@@ -117,14 +118,18 @@ func TestAccess(t *testing.T) {
 			post("completion", a.origin, token, token, input, 403)
 			continue
 		}
+		spoofed := maps.Clone(input)
+		spoofed["actor"] = 999
+		post("completion", a.origin, token, token, spoofed, 400)
 		post("completion", a.origin, token, token, input, 200)
 		if get(name, 200).Log[0].Actor != 1 {
 			t.Fatal("spoofed actor")
 		}
+		edit := map[string]any{"day": 0, "revision": state.Revision, "zones": state.Zones, "rooms": state.Rooms}
 		if name == "member" {
-			post("plan", a.origin, token, token, state, 403)
+			post("plan", a.origin, token, token, edit, 403)
 		} else {
-			post("plan", a.origin, token, token, state, 200)
+			post("plan", a.origin, token, token, edit, 200)
 		}
 	}
 }
@@ -419,6 +424,32 @@ try {
  click('History')
  check(root.innerText.includes('Clean vent'))
  finishPage()
+ // Pretend the companion is older, then newer, than both modules.
+ const realFetch=window.fetch
+ let served
+ window.fetch=async(...args)=>{
+  const response=await realFetch(...args)
+  if(!String(args[0]).endsWith('/state'))return response
+  const state=await response.json()
+  state.contract=served
+  return new Response(JSON.stringify(state))
+ }
+ for(const [value,advice] of [[undefined,'Update the Yuvomi Plus companion'],[2,'module in Settings']]){
+  served=value
+  const leaveCleaning=await render(root)
+  check(root.innerText.includes('Changes are paused') && root.innerText.includes(advice))
+  const boxes=Array.from(root.querySelectorAll('[role=checkbox]'))
+  check(boxes.length && boxes.every(b=>b.disabled))
+  checkLayout()
+  click('Zones')
+  check(!root.innerText.includes('+ Zone'))
+  leaveCleaning()
+  const leave=await expenses(root)
+  check(root.innerText.includes('Changes are paused') && root.innerText.includes(advice))
+  check(!root.innerText.includes('+ Expense') && root.scrollWidth<=root.clientWidth)
+  leave()
+ }
+ window.fetch=realFetch
  const leap=monthNumber('2028-02')
  const sample={start:'2027-12',day:31,period:2}
  check(due(sample,leap).toISOString().startsWith('2028-02-29'))

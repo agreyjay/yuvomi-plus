@@ -1,9 +1,7 @@
 package main
 
 import (
-	"bytes"
 	"database/sql"
-	"encoding/json"
 	"io"
 	"mime"
 	"net/http"
@@ -43,6 +41,7 @@ type expenseData struct {
 }
 type expenseState struct {
 	expenseData
+	Contract int    `json:"contract"`
 	Revision int64  `json:"revision"`
 	Today    string `json:"today"`
 	Admin    bool   `json:"admin"`
@@ -103,7 +102,7 @@ func (e expense) valid() bool {
 		expenseMonth.MatchString(e.Start) && e.Day >= 1 && e.Day <= 31
 }
 
-// Empty preserves category defaults and the checksums of earlier v2 backups.
+// Empty preserves category defaults from before icons were editable.
 func validCategoryIcon(icon string) bool {
 	switch icon {
 	case "", "bolt", "wifi", "shield", "play", "software", "fitness", "home", "other", "tag", "car", "phone", "water", "heart", "music", "pet", "food", "education", "cloud", "repair", "travel":
@@ -309,6 +308,9 @@ func (a *app) expenses(r *http.Request) (expenseState, error) {
 		if !who.Admin {
 			return s, status(403)
 		}
+		if err = checkContract(r, expenseContract); err != nil {
+			return s, err
+		}
 		if media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); media != "application/json" {
 			return s, status(415)
 		}
@@ -316,10 +318,8 @@ func (a *app) expenses(r *http.Request) (expenseState, error) {
 		if err != nil || len(raw) > 8192 {
 			return s, status(400)
 		}
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.DisallowUnknownFields()
-		if decoder.Decode(&c) != nil || decoder.Decode(new(any)) != io.EOF {
-			return s, status(400)
+		if err = decodeStrict(raw, &c); err != nil {
+			return s, err
 		}
 	}
 	tx, err := a.db.BeginTx(r.Context(), nil)
@@ -338,6 +338,7 @@ func (a *app) expenses(r *http.Request) (expenseState, error) {
 	if err = tx.QueryRow("SELECT revision FROM expense_revision WHERE id=1").Scan(&s.Revision); err != nil {
 		return s, err
 	}
+	s.Contract = expenseContract
 	s.Admin, s.CSRF = who.Admin, who.CSRF
 	s.Today = time.Date(1970, 1, 5+a.today(), 0, 0, 0, 0, time.UTC).Format("2006-01-02")
 	return s, tx.Commit()

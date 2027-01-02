@@ -110,7 +110,8 @@ export function render(container, { section }) {
         401: 'Sign in again.',
         403: 'Enable Yuvomi Plus, Zone Cleaning and Expenses with administrator write access to all three.',
         409: 'Household data changed. Review the current plan and history before trying again.',
-        413: 'The backup exceeds the size limit. Check the proxy limit and the 8 MiB module limit.'
+        413: 'The backup exceeds the size limit. Check the proxy limit and the 8 MiB module limit.',
+        422: 'This backup is from a different version of Yuvomi Plus. Update the companion and the Yuvomi Plus module, then try again.'
       })[error.status] || 'Could not confirm the result. Check the Plus service before retrying.', true)
     } finally {
       file.disabled = download.disabled = false
@@ -138,7 +139,8 @@ export function render(container, { section }) {
     if (!token || !version) throw Error()
     let format
     try { format = JSON.parse(await selected.text()).data.format } catch { throw {status:400} }
-    if (!['yuvomi-plus/v1','yuvomi-plus/v2'].includes(format)) throw {status:400}
+    if (!/^yuvomi-plus\/v[1-9][0-9]*$/.test(format)) throw {status:400}
+    if (!['yuvomi-plus/v1','yuvomi-plus/v2','yuvomi-plus/v3'].includes(format)) throw {status:422}
     const scope = format === 'yuvomi-plus/v1' ? 'Zone Cleaning only (Expenses will stay unchanged)' : 'all Zone Cleaning and Expenses data'
     if (!confirm('Replace ' + scope + ' with ' + selected.name + '? This cannot be undone.')) return 'Restore cancelled.'
     show('Restoring backup…')

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -122,10 +121,7 @@ func TestRoutineBackupAndHistoryLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var initial archive
-	if err = json.Unmarshal(old, &initial); err != nil {
-		t.Fatal(err)
-	}
+	initial := openBackup(t, a, old)
 	s := readState(t, a.db, day)
 	r := routine{ID: "routine-annual", Name: "Wash curtains", Days: []int{day % 7}, Frequency: "annual", People: []int{}}
 	s.Routines = []routine{r}
@@ -147,18 +143,15 @@ func TestRoutineBackupAndHistoryLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var file archive
-	if err = json.Unmarshal(raw, &file); err != nil || file.Checksum != file.Data.checksum() || !file.Data.valid(a.origin, day) {
-		t.Fatal("invalid routine backup", err)
-	}
-	if err = a.replace(initial.Data, tag); err != nil {
+	file := openBackup(t, a, raw)
+	if err = a.replace(initial, tag); err != nil {
 		t.Fatal(err)
 	}
 	tag, err = currentVersion(a.db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = a.replace(file.Data, tag); err != nil {
+	if err = a.replace(file, tag); err != nil {
 		t.Fatal(err)
 	}
 	s = readState(t, a.db, day)
@@ -176,8 +169,8 @@ func TestRoutineBackupAndHistoryLimit(t *testing.T) {
 	} {
 		bad := r
 		alter(&bad)
-		file.Data.Plan.Routines = []routine{bad}
-		if file.Data.valid(a.origin, day) {
+		file.Cleaning.Plan.Routines = []routine{bad}
+		if file.valid(a.origin, day) {
 			t.Fatal("accepted invalid backup", bad)
 		}
 	}
@@ -278,11 +271,8 @@ func TestBiweeklyRoutine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var file archive
-	if err = json.Unmarshal(raw, &file); err != nil || file.Checksum != file.Data.checksum() || !file.Data.valid(a.origin, day) {
-		t.Fatal("biweekly backup", err)
-	}
-	if err = a.replace(file.Data, tag); err != nil {
+	file := openBackup(t, a, raw)
+	if err = a.replace(file, tag); err != nil {
 		t.Fatal(err)
 	}
 	day = dateDay("2027-01-10")
@@ -290,8 +280,8 @@ func TestBiweeklyRoutine(t *testing.T) {
 	if !s.RoutineStatus[id].Done || s.RoutineStatus[id].Next != day+1 {
 		t.Fatal("restore shifted period", s.RoutineStatus)
 	}
-	file.Data.Plan.Routines[0].Anchor = day/7 + 1
-	if file.Data.valid(a.origin, day) {
+	file.Cleaning.Plan.Routines[0].Anchor = day/7 + 1
+	if file.valid(a.origin, day) {
 		t.Fatal("accepted future anchor")
 	}
 	day++

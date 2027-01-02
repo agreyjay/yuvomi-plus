@@ -8,7 +8,7 @@ Yuvomi Plus adds household tools to [Yuvomi](https://github.com/ulsklyc/yuvomi).
 | Zone Cleaning | Sidebar → Zone Cleaning | Shared checklists, scheduling, history and the Cleaning today widget |
 | Expenses | Sidebar → Expenses | Recurring bills, subscriptions, categories and a six-month outlook |
 
-**Yuvomi Plus 0.8.0 · Zone Cleaning 0.10.0 · Expenses 0.2.0** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and all three modules against your installation. Unraid and Compose pull the companion from GitHub Container Registry (GHCR).
+**Yuvomi Plus 0.9.0 · Zone Cleaning 0.11.0 · Expenses 0.3.0** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and all three modules against your installation. Unraid and Compose pull the companion from GitHub Container Registry (GHCR).
 
 [Installation and recovery](deploy/README.md) · [Yuvomi extension contract](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md)
 
@@ -22,7 +22,7 @@ Open **Settings → Modules → Yuvomi Plus → For the household** to [check fo
 
 ### Zone Cleaning
 
-Open the blue Zone Cleaning icon in the sidebar. Update the companion before installing Zone Cleaning 0.10.0 to enable routine weekday limits.
+Open the blue Zone Cleaning icon in the sidebar. Update the companion before the modules. See [matching versions](#matching-versions).
 
 **Today** groups due tasks by zone and room. Switch between Everyone and Mine, or select One Thing to work through the list one item at a time. Mine includes unassigned tasks. The dashboard widget shows progress and the next task when loaded.
 
@@ -83,6 +83,12 @@ The companion requests three public manifests from `raw.githubusercontent.com` o
 
 Use **Copy install URL** for the desired module and paste it into **Settings → Modules → Add custom module**. Check the incoming version, confirm replacement and re-enable the module. The URL follows main, so review the version again at install time. Update the companion through Unraid or Compose separately.
 
+## Matching versions
+
+The companion and each module update separately, so Zone Cleaning and Expenses compare versions with the companion before saving. Each feature has a contract number that changes only when its saved data changes, so most updates keep working together.
+
+If the numbers differ, the page stays readable, pauses changes and says which part to update. The companion also refuses the save itself. Modules released before this check keep working until a contract number changes. A module from this release onward needs a companion from this release or later, so update the companion first.
+
 ## Yuvomi Plus backup and restore
 
 Enable all three modules and sign in as an administrator with write access to each one. Open **Settings → Modules → Yuvomi Plus → For the household**. The direct path is `/settings/modules/ext/yuvomi-plus`.
@@ -91,9 +97,9 @@ Enable all three modules and sign in as an administrator with write access to ea
 2. Make your test changes.
 3. Select the original file, choose **Restore backup** and confirm replacement. Reopen the feature pages.
 
-The file includes the cleaning plan, routines, assignments, schedule anchors, every completion and undo, expense categories and recurring schedules. It excludes Yuvomi accounts, sessions, permissions and dashboard settings. Use only trusted files from the same household at the same public origin. Member IDs are preserved. The checksum detects accidental changes and cannot prove who created a file.
+The file includes the cleaning plan, routines, assignments, schedule anchors, every completion and undo, expense categories and recurring schedules. It excludes Yuvomi accounts, sessions, permissions and dashboard settings. Use only trusted files from the same household at the same public origin. Member IDs are preserved. The checksum covers the saved data itself, so files stay valid when Plus is updated. It detects accidental changes and cannot prove who created a file. Each feature’s data carries its own version. A file this version cannot read, such as one from a newer companion, is refused with a request to update.
 
-A v2 restore replaces both features in one transaction. A v1 backup contains only Zone Cleaning and preserves all existing Expenses data. Changes made while confirming cancel the restore. There is no automatic undo or server-side copy. Download another backup first if you want to keep changes. The limit is 8 MiB. For larger backups or upgrades use the [offline recovery procedure](deploy/README.md#offline-backup-and-recovery).
+New backups use format v3. Files in v1 and v2 still restore. A v3 or v2 restore replaces both features in one transaction. A v1 backup contains only Zone Cleaning and preserves all existing Expenses data. Changes made while confirming cancel the restore. There is no automatic undo or server-side copy. Download another backup first if you want to keep changes. The limit is 8 MiB. For larger backups or upgrades use the [offline recovery procedure](deploy/README.md#offline-backup-and-recovery).
 
 ## Architecture
 

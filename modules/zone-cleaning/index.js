@@ -50,6 +50,7 @@ export async function render(container,context={}){
    401:'Sign in to Yuvomi again.',
    403:'Check your access and whether Zone Cleaning is enabled.',
    409:'The plan or task changed. Reload before trying again.',
+   412:'Zone Cleaning and the Plus companion are different versions. Nothing was saved. Update both, then reload this page.',
    413:'The plan exceeds the request size limit.',
    429:'Yuvomi is busy. Wait a moment and reload.'
   }
@@ -116,6 +117,12 @@ export async function render(container,context={}){
   hint(head,data.actor.name+(data.write?'':' · Read only'))
   const nav=div(root,'nav')
   for(const name of ['Today','Zones','Routines','History'])btn(nav,name,()=>change(name),tab===name?'on':'').setAttribute('aria-pressed',String(tab===name))
+  if(data.outdated){
+   const notice=div(root,'panel compact')
+   notice.setAttribute('role','status')
+   el(notice,'b','','Changes are paused')
+   hint(notice,data.outdated==='companion'?'Update the Yuvomi Plus companion to match this version of Zone Cleaning, then reload.':'Update the Zone Cleaning module in Settings → Modules to match the companion, then reload.')
+  }
   if(tab==='Today'){today();if(!preview)outstandingRoutines()}
   if(tab==='Routines')routines()
   if(tab==='Zones')manage()

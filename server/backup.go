@@ -9,6 +9,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"regexp"
 )
 
 const backupLimit = 8 << 20
@@ -18,22 +19,121 @@ type event struct {
 	Completed *bool `json:"completed"`
 }
 
+// Raise a feature's backup version when its saved data changes, and keep
+// decodeBackup able to read the earlier ones.
+const (
+	backupFormat          = "yuvomi-plus/v3"
+	cleaningBackupVersion = 1
+	expenseBackupVersion  = 1
+)
+
+type cleaningData struct {
+	Plan   plan    `json:"plan"`
+	Events []event `json:"events"`
+}
+
+// A nil Expenses means the file predates that feature and leaves it alone.
 type backupData struct {
-	Format   string       `json:"format"`
-	Origin   string       `json:"origin"`
-	Plan     plan         `json:"plan"`
-	Events   []event      `json:"events"`
-	Expenses *expenseData `json:"expenses,omitempty"`
+	Origin   string
+	Cleaning cleaningData
+	Expenses *expenseData
 }
 
+// The checksum covers the data exactly as saved, never a re-encoding of it, so
+// later changes to these types can't invalidate existing files.
 type archive struct {
-	Data     backupData `json:"data"`
-	Checksum string     `json:"sha256"`
+	Data     json.RawMessage `json:"data"`
+	Checksum string          `json:"sha256"`
+}
+type section struct {
+	Version int             `json:"version"`
+	Data    json.RawMessage `json:"data"`
+}
+type sectionedData struct {
+	Format   string             `json:"format"`
+	Origin   string             `json:"origin"`
+	Features map[string]section `json:"features"`
 }
 
-func (d backupData) checksum() string {
-	raw, _ := json.Marshal(d)
-	return fmt.Sprintf("%x", sha256.Sum256(raw))
+func checksum(data []byte) string {
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
+func (d backupData) encode() ([]byte, error) {
+	cleaning, err := json.Marshal(d.Cleaning)
+	if err != nil {
+		return nil, err
+	}
+	expenses, err := json.Marshal(d.Expenses)
+	if err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(sectionedData{backupFormat, d.Origin, map[string]section{
+		cleaningModule: {cleaningBackupVersion, cleaning},
+		expenseModule:  {expenseBackupVersion, expenses},
+	}})
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(archive{data, checksum(data)})
+}
+
+var anyBackupFormat = regexp.MustCompile(`^yuvomi-plus/v[1-9][0-9]*$`)
+
+// Return 400 for a damaged or unrelated file and 422 for an intact one that
+// this version can't read, which is usually from a newer companion.
+func decodeBackup(raw []byte) (backupData, error) {
+	var d backupData
+	var file archive
+	if err := decodeStrict(raw, &file); err != nil {
+		return d, err
+	}
+	// Ignore whitespace, such as from a file that was reformatted for reading.
+	var data bytes.Buffer
+	if json.Compact(&data, file.Data) != nil || file.Checksum != checksum(data.Bytes()) {
+		return d, status(400)
+	}
+	var head struct{ Format string }
+	if json.Unmarshal(data.Bytes(), &head) != nil {
+		return d, status(400)
+	}
+	switch head.Format {
+	case "yuvomi-plus/v1", "yuvomi-plus/v2":
+		var old struct {
+			Format, Origin string
+			cleaningData
+			Expenses *expenseData
+		}
+		if err := decodeStrict(data.Bytes(), &old); err != nil {
+			return d, err
+		}
+		if (old.Expenses != nil) != (head.Format == "yuvomi-plus/v2") {
+			return d, status(400)
+		}
+		return backupData{old.Origin, old.cleaningData, old.Expenses}, nil
+	case backupFormat:
+		var saved sectionedData
+		if err := decodeStrict(data.Bytes(), &saved); err != nil {
+			return d, err
+		}
+		cleaning, hasCleaning := saved.Features[cleaningModule]
+		expenses, hasExpenses := saved.Features[expenseModule]
+		if !hasCleaning || !hasExpenses {
+			return d, status(400)
+		}
+		if len(saved.Features) != 2 || cleaning.Version != cleaningBackupVersion || expenses.Version != expenseBackupVersion {
+			return d, status(422)
+		}
+		d.Origin, d.Expenses = saved.Origin, new(expenseData)
+		if err := decodeStrict(cleaning.Data, &d.Cleaning); err != nil {
+			return d, err
+		}
+		return d, decodeStrict(expenses.Data, d.Expenses)
+	}
+	if anyBackupFormat.MatchString(head.Format) {
+		return d, status(422)
+	}
+	return d, status(400)
 }
 
 func (a *app) transfer(w http.ResponseWriter, r *http.Request) error {
@@ -60,13 +160,14 @@ func (a *app) transfer(w http.ResponseWriter, r *http.Request) error {
 		if len(raw) > backupLimit {
 			return status(413)
 		}
-		var file archive
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.DisallowUnknownFields()
-		if decoder.Decode(&file) != nil || decoder.Decode(new(any)) != io.EOF || file.Checksum != file.Data.checksum() || !file.Data.valid(a.origin, a.today()) {
+		data, err := decodeBackup(raw)
+		if err != nil {
+			return err
+		}
+		if !data.valid(a.origin, a.today()) {
 			return status(400)
 		}
-		if err = a.replace(file.Data, r.Header.Get("X-Plus-Version")); err != nil {
+		if err = a.replace(data, r.Header.Get("X-Plus-Version")); err != nil {
 			return err
 		}
 		w.WriteHeader(204)
@@ -92,22 +193,14 @@ func (a *app) transfer(w http.ResponseWriter, r *http.Request) error {
 func (d backupData) valid(origin string, day int) bool {
 	// Validate references within the saved plan while retaining cycle anchors
 	// and assignments to people who have since left this household.
-	switch d.Format {
-	case "yuvomi-plus/v1":
-		if d.Expenses != nil {
-			return false
-		}
-	case "yuvomi-plus/v2":
-		if d.Expenses == nil || !d.Expenses.valid() {
-			return false
-		}
-	default:
+	if d.Expenses != nil && !d.Expenses.valid() {
 		return false
 	}
-	if d.Origin != origin || d.Events == nil || !d.Plan.validate(d.Plan, nil, day/7) {
+	saved := d.Cleaning
+	if d.Origin != origin || saved.Events == nil || !saved.Plan.validate(saved.Plan, nil, day/7) {
 		return false
 	}
-	for _, r := range d.Plan.Rooms {
+	for _, r := range saved.Plan.Rooms {
 		for _, t := range r.Tasks {
 			if t.Anchor < 0 || t.Anchor > day/7 {
 				return false
@@ -119,7 +212,7 @@ func (d backupData) valid(origin string, day int) bool {
 			}
 		}
 	}
-	for _, e := range d.Events {
+	for _, e := range saved.Events {
 		if e.Completed == nil || e.Actor <= 0 || e.Day < 0 || e.Day > day || !idPattern.MatchString(e.Task) || e.Name == "" || e.Room == "" {
 			return false
 		}
@@ -137,12 +230,12 @@ func (a *app) export() ([]byte, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	d := backupData{Expenses: &expenses, Format: "yuvomi-plus/v2", Origin: a.origin, Events: []event{}}
+	d := backupData{Expenses: &expenses, Origin: a.origin, Cleaning: cleaningData{Events: []event{}}}
 	var raw []byte
 	if err = tx.QueryRow("SELECT body FROM cleaning_plan WHERE id=1").Scan(&raw); err != nil {
 		return nil, "", err
 	}
-	if err = json.Unmarshal(raw, &d.Plan); err != nil {
+	if err = json.Unmarshal(raw, &d.Cleaning.Plan); err != nil {
 		return nil, "", err
 	}
 	rows, err := tx.Query("SELECT day,task,name,room,actor,author,completed FROM cleaning_events ORDER BY seq")
@@ -160,12 +253,15 @@ func (a *app) export() ([]byte, string, error) {
 		if size > backupLimit {
 			return nil, "", status(413)
 		}
-		d.Events = append(d.Events, e)
+		d.Cleaning.Events = append(d.Cleaning.Events, e)
 	}
 	if err = rows.Err(); err != nil {
 		return nil, "", err
 	}
-	data, err := json.Marshal(archive{d, d.checksum()})
+	data, err := d.encode()
+	if err != nil {
+		return nil, "", err
+	}
 	if len(data) > backupLimit {
 		return nil, "", status(413)
 	}
@@ -186,7 +282,7 @@ func (a *app) replace(d backupData, expected string) error {
 	if expected != tag {
 		return status(409)
 	}
-	raw, err := json.Marshal(d.Plan)
+	raw, err := json.Marshal(d.Cleaning.Plan)
 	if err != nil {
 		return err
 	}
@@ -201,7 +297,7 @@ func (a *app) replace(d backupData, expected string) error {
 		return err
 	}
 	defer stmt.Close()
-	for _, e := range d.Events {
+	for _, e := range d.Cleaning.Events {
 		if _, err = stmt.Exec(e.Day, e.Task, e.Name, e.Room, e.Actor, e.By, *e.Completed); err != nil {
 			return err
 		}

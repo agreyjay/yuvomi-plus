@@ -27,6 +27,8 @@ function button(p, label, fn, cls = '', aria) {
   if (aria) b.setAttribute('aria-label', aria)
   return b
 }
+// Must match expenseContract in the companion. Raise both when saved data changes.
+const contract = 1
 export async function render(container, context = {}) {
   const body = document.createElement('div')
   body.className = 'app-page__body'
@@ -68,13 +70,23 @@ export async function render(container, context = {}) {
       if (change)
         Object.assign(options, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Plus-CSRF': state.csrf },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Plus-CSRF': state.csrf,
+            'X-Plus-Contract': contract,
+          },
           body: JSON.stringify({ ...change, revision: state.revision }),
         })
       const response = await fetch('/api/extensions/expenses/' + (change ? 'change' : 'state'), options)
       if (!response.ok) throw response
       const result = await response.json()
       if (!result.revision || !result.categories?.length || !Array.isArray(result.items)) throw Error()
+      // A mismatched pair could drop fields that one side doesn't know. Show
+      // expenses without allowing changes until both are updated.
+      if (result.contract !== contract) {
+        result.outdated = result.contract > contract ? 'module' : 'companion'
+        result.admin = false
+      }
       if (active !== controller || life.signal.aborted || (!change && root.querySelector('dialog')))
         return false
       if (state && !change && month === current()) month = monthNumber(result.today)
@@ -83,7 +95,8 @@ export async function render(container, context = {}) {
         !state ||
         state.revision !== result.revision ||
         state.today !== result.today ||
-        state.admin !== result.admin
+        state.admin !== result.admin ||
+        state.outdated !== result.outdated
       state = result
       state.categories.sort((a, b) => byName(a.name, b.name))
       categoryMap = new Map(state.categories.map((c) => [c.id, c]))
@@ -105,6 +118,7 @@ export async function render(container, context = {}) {
           401: 'Sign in again.',
           403: 'Check your Expenses permissions and module access.',
           409: 'Expenses changed elsewhere. Reload before editing again.',
+          412: 'Expenses and the Plus companion are different versions. Nothing was saved. Update both, then reload this page.',
         }[e.status] ||
         (change
           ? 'Could not confirm the save. Reload to check your changes.'
@@ -136,6 +150,15 @@ export async function render(container, context = {}) {
     const header = box(page, 'line')
     el(header, 'h1', '', 'Expenses')
     if (!state.admin) el(header, 'small', '', 'Read only')
+    if (state.outdated)
+      el(
+        page,
+        'p',
+        'muted',
+        state.outdated === 'companion'
+          ? 'Changes are paused. Update the Yuvomi Plus companion to match this version of Expenses, then reload.'
+          : 'Changes are paused. Update the Expenses module in Settings → Modules to match the companion, then reload.',
+      ).setAttribute('role', 'status')
     const nav = el(page, 'nav')
     nav.setAttribute('aria-label', 'Expenses')
     tabs.forEach((title, i) => {
