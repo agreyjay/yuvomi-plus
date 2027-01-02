@@ -13,7 +13,7 @@ These instructions apply throughout this repository. Read [README.md](README.md)
 
 - Use Go for the companion service. Keep the browser module compatible with Yuvomi's native extension loader. Use GitHub-hosted runners for CI.
 - Zone Cleaning uses weekday assignments, optional task restrictions and one-to-four-week intervals. Routines use household calendar periods independently of zone weekdays. Keep times, countdowns and calendar integration out of this module.
-- Preserve Yuvomi upgrades. Use the [extension contract for the target version](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md) and documented APIs. Never patch Yuvomi core, open its database or hide Plus data in unrelated modules.
+- Preserve Yuvomi upgrades. Use the [extension contract for the target version](https://github.com/ulsklyc/yuvomi/blob/v2.105.0/MODULES.md) and documented APIs. Never patch Yuvomi core, open its database or hide Plus data in unrelated modules.
 - Keep deployment details configurable. Use fictional hosts and sample data in examples. Keep credentials, session cookies, household data, database files and local environment files out of Git and logs.
 
 ## Architecture
