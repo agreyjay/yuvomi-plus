@@ -8,7 +8,7 @@ import (
 )
 
 func TestModuleBoundaries(t *testing.T) {
-	for _, id := range []string{adminModule, cleaningModule, expenseModule} {
+	for _, id := range append(allFeatures(), adminModule) {
 		raw, err := os.ReadFile("../modules/" + id + "/module.json")
 		if err != nil {
 			t.Fatal(err)

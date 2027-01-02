@@ -136,14 +136,14 @@ func TestExpensesMigration(t *testing.T) {
 
 type savedFile struct {
 	raw  []byte
-	Data backupData
+	Data savedData
 }
 
 func TestSharedExpenseBackup(t *testing.T) {
 	a := fixture(t)
 	backup := func() (savedFile, string) {
 		t.Helper()
-		raw, tag, err := a.export()
+		raw, tag, err := a.export(allFeatures())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -156,7 +156,7 @@ func TestSharedExpenseBackup(t *testing.T) {
 	if code, _ := expenseRequest(a, "admin", s.CSRF, a.origin, &c); code != 200 {
 		t.Fatal(code)
 	}
-	if !errors.Is(a.replace(empty.Data, oldTag), status(409)) {
+	if !errors.Is(a.load(empty.Data, oldTag), status(409)) {
 		t.Fatal("restore missed expense edit")
 	}
 	state := readState(t, a.db, 0)
@@ -169,14 +169,14 @@ func TestSharedExpenseBackup(t *testing.T) {
 	}
 	legacy := empty.Data
 	legacy.Expenses = nil
-	if !legacy.valid(a.origin, 0) || a.replace(legacy, tag) != nil {
+	if a.load(legacy, tag) != nil {
 		t.Fatal("v1 restore")
 	}
 	preserved, tag := backup()
 	if len(preserved.Data.Expenses.Items) != 1 || len(preserved.Data.Cleaning.Events) != 0 {
 		t.Fatal("v1 affected wrong data")
 	}
-	if err := a.replace(empty.Data, tag); err != nil {
+	if err := a.load(empty.Data, tag); err != nil {
 		t.Fatal(err)
 	}
 	cleared, tag := backup()
@@ -186,7 +186,7 @@ func TestSharedExpenseBackup(t *testing.T) {
 	if _, err := a.db.Exec("CREATE TRIGGER refuse_expense BEFORE INSERT ON expense_items BEGIN SELECT RAISE(ABORT,'test'); END"); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.replace(full.Data, tag); err == nil {
+	if err := a.load(full.Data, tag); err == nil {
 		t.Fatal("expected rollback")
 	}
 	rolledBack, newTag := backup()
@@ -196,7 +196,7 @@ func TestSharedExpenseBackup(t *testing.T) {
 	if _, err := a.db.Exec("DROP TRIGGER refuse_expense"); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.replace(full.Data, tag); err != nil {
+	if err := a.load(full.Data, tag); err != nil {
 		t.Fatal(err)
 	}
 	restored, _ := backup()
@@ -204,7 +204,7 @@ func TestSharedExpenseBackup(t *testing.T) {
 		t.Fatal("round trip changed data")
 	}
 	full.Data.Expenses.Items[0].Category = "missing-id"
-	if full.Data.valid(a.origin, 0) {
+	if !errors.Is(a.load(full.Data, ""), status(400)) {
 		t.Fatal("orphan accepted")
 	}
 }
@@ -235,7 +235,7 @@ func TestExpenseCategoryEdit(t *testing.T) {
 	}
 	backup := func() (savedFile, string) {
 		t.Helper()
-		raw, tag, err := a.export()
+		raw, tag, err := a.export(allFeatures())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -266,17 +266,17 @@ func TestExpenseCategoryEdit(t *testing.T) {
 	}
 	check("Water", "water")
 	updated, tag := backup()
-	if err := a.replace(old.Data, tag); err != nil {
+	if err := a.load(old.Data, tag); err != nil {
 		t.Fatal(err)
 	}
 	check("Utilities", "")
 	_, tag = backup()
-	if err := a.replace(updated.Data, tag); err != nil {
+	if err := a.load(updated.Data, tag); err != nil {
 		t.Fatal(err)
 	}
 	check("Water", "water")
 	updated.Data.Expenses.Categories[0].Icon = "invalid"
-	if updated.Data.valid(a.origin, 0) {
+	if !errors.Is(a.load(updated.Data, ""), status(400)) {
 		t.Fatal("accepted unknown icon")
 	}
 }

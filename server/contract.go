@@ -9,14 +9,9 @@ import (
 )
 
 // Modules and the companion are installed separately. Each feature's contract
-// numbers the data its module and the companion exchange. Raise it here and in
+// numbers the data its module and the companion exchange. Raise it in Go and in
 // the module together whenever that data changes, so that mismatched versions
 // refuse to save instead of dropping fields that one side doesn't know.
-const (
-	cleaningContract = 1
-	expenseContract  = 1
-)
-
 const contractHeader = "X-Plus-Contract"
 
 // Modules released before this check send no header and use contract 1.

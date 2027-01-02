@@ -9,37 +9,46 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
-	"mime"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	_ "time/tzdata"
 )
 
 const (
-	adminModule    = "yuvomi-plus"
-	cleaningModule = "zone-cleaning"
-	adminPrefix    = "/api/extensions/" + adminModule + "/"
-	cleaningPrefix = "/api/extensions/" + cleaningModule + "/"
+	apiRoot     = "/api/extensions/"
+	adminModule = "yuvomi-plus"
+	adminPrefix = apiRoot + adminModule + "/"
 )
 
-var featureModules = []string{cleaningModule, expenseModule}
+// Yuvomi allows 300 requests a minute from the whole companion. Reuse its
+// answers about a session briefly, so a sign-out still takes effect in seconds.
+const sessionCache = 5 * time.Second
 
 const csrfCookie = "__Host-plus-csrf"
 
+type status int
+
+func (s status) Error() string { return fmt.Sprintf("request refused (%d)", s) }
+
 type identity struct {
-	installed map[string]string
-	Actor     person   `json:"actor"`
-	Members   []person `json:"members"`
-	Admin     bool     `json:"admin"`
-	Write     bool     `json:"write"`
-	CSRF      string   `json:"csrf"`
+	installed map[string]string // Module versions, for administration only.
+	writable  []string          // Features to include in backup and restore.
+	Actor     person            `json:"actor"`
+	Members   []person          `json:"members"`
+	Admin     bool              `json:"admin"`
+	Write     bool              `json:"write"`
+	CSRF      string            `json:"csrf"`
 }
 type app struct {
 	db               *sql.DB
@@ -47,10 +56,16 @@ type app struct {
 	secret           [32]byte
 	client           *http.Client
 	today            func() int
+	mu               sync.Mutex
+	answers          map[string]answer
+}
+type answer struct {
+	body    []byte
+	expires time.Time
 }
 
 func newApp(db *sql.DB, origin, upstream string, today func() int) *app {
-	a := &app{db: db, origin: origin, upstream: upstream, today: today}
+	a := &app{db: db, origin: origin, upstream: upstream, today: today, answers: map[string]answer{}}
 	rand.Read(a.secret[:])
 	a.client = &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return a
@@ -61,7 +76,48 @@ type account struct {
 	Name string `json:"display_name"`
 }
 
-func (a *app) authenticate(r *http.Request, module string) (identity, error) {
+// Ask Yuvomi on behalf of one session. Keep only successful answers, under the
+// session's keyed hash so that no one else can receive them.
+func (a *app) ask(ctx context.Context, cookie *http.Cookie, session, path string, dest any) error {
+	key, now := session+" "+path, time.Now()
+	a.mu.Lock()
+	saved, ok := a.answers[key]
+	a.mu.Unlock()
+	if ok && now.Before(saved.expires) {
+		return json.Unmarshal(saved.body, dest)
+	}
+	req, err := http.NewRequestWithContext(ctx, "GET", a.upstream+"/api/v1/"+path, nil)
+	if err != nil {
+		return err
+	}
+	req.AddCookie(cookie)
+	resp, err := a.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case 200:
+	case 401, 403, 429:
+		return status(resp.StatusCode)
+	default:
+		return status(503)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	if err != nil {
+		return err
+	}
+	if err = json.Unmarshal(body, dest); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	maps.DeleteFunc(a.answers, func(_ string, old answer) bool { return !now.Before(old.expires) })
+	a.answers[key] = answer{body, now.Add(sessionCache)}
+	return nil
+}
+
+func (a *app) authenticate(r *http.Request, module string, members bool) (identity, error) {
 	var who identity
 	cookie, err := r.Cookie("yuvomi.sid")
 	if err != nil {
@@ -80,24 +136,7 @@ func (a *app) authenticate(r *http.Request, module string) (identity, error) {
 		}
 	}
 	read := func(path string, dest any) error {
-		req, err := http.NewRequestWithContext(r.Context(), "GET", a.upstream+"/api/v1/"+path, nil)
-		if err != nil {
-			return err
-		}
-		req.AddCookie(cookie)
-		resp, err := a.client.Do(req)
-		if err != nil {
-			return err
-		}
-		defer resp.Body.Close()
-		switch resp.StatusCode {
-		case 200:
-			return json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(dest)
-		case 401, 403, 429:
-			return status(resp.StatusCode)
-		default:
-			return status(503)
-		}
+		return a.ask(r.Context(), cookie, who.CSRF, path, dest)
 	}
 	var me struct {
 		User        account
@@ -118,8 +157,6 @@ func (a *app) authenticate(r *http.Request, module string) (identity, error) {
 	if !who.Write && (access != "read" || r.Method == "POST") {
 		return who, status(403)
 	}
-	// Only the update checker can run without access to every feature.
-	checking := module == adminModule && r.URL.Path == adminPrefix+"updates"
 	if module == adminModule && !who.Admin {
 		return who, status(403)
 	}
@@ -140,24 +177,22 @@ func (a *app) authenticate(r *http.Request, module string) (identity, error) {
 		}
 		return false
 	}
-	if module == adminModule && !checking {
-		for _, feature := range featureModules {
-			if !enabled(feature) || me.Permissions.Modules["ext:"+feature] != "write" {
-				return who, status(403)
-			}
-		}
-	}
 	if !enabled(module) {
 		return who, status(403)
 	}
 	who.Actor = person{me.User.ID, me.User.Name}
-	if module == adminModule || module == expenseModule {
-		if checking {
-			who.installed = make(map[string]string)
-			for _, m := range modules.Data {
-				who.installed[m.ID] = m.Version
+	if module == adminModule {
+		who.installed = make(map[string]string)
+		for _, m := range modules.Data {
+			who.installed[m.ID] = m.Version
+		}
+		for _, f := range features {
+			if enabled(f.id) && me.Permissions.Modules["ext:"+f.id] == "write" {
+				who.writable = append(who.writable, f.id)
 			}
 		}
+	}
+	if !members {
 		return who, nil
 	}
 	who.Members = []person{who.Actor}
@@ -178,42 +213,32 @@ func (a *app) authenticate(r *http.Request, module string) (identity, error) {
 	return who, nil
 }
 
-func (a *app) handle(r *http.Request) (snapshot, error) {
-	var empty snapshot
-	action := strings.TrimPrefix(r.URL.Path, cleaningPrefix)
-	if action == r.URL.Path || (action != "state" && action != "completion" && action != "plan") {
-		return empty, status(404)
+// Serve one feature request and return the state to send with its CSRF token.
+func (a *app) serve(r *http.Request) (any, string, error) {
+	path, ok := strings.CutPrefix(r.URL.Path, apiRoot)
+	id, action, _ := strings.Cut(path, "/")
+	f, known := findFeature(id)
+	if !ok || !known || action != "state" && !slices.Contains(f.writes, action) {
+		return nil, "", status(404)
 	}
-	if (action == "state" && r.Method != "GET") || (action != "state" && r.Method != "POST") {
-		return empty, status(405)
+	if action == "state" && r.Method != "GET" || action != "state" && r.Method != "POST" {
+		return nil, "", status(405)
 	}
-	who, err := a.authenticate(r, cleaningModule)
+	who, err := a.authenticate(r, f.id, f.members)
 	if err != nil {
-		return empty, err
+		return nil, "", err
 	}
-	var c change
-	if r.Method == "POST" {
-		if err = checkContract(r, cleaningContract); err != nil {
-			return empty, err
+	var body []byte
+	if action != "state" {
+		if err = checkContract(r, f.contract); err != nil {
+			return nil, "", err
 		}
-		media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		if media != "application/json" {
-			return empty, status(415)
-		}
-		b, err := io.ReadAll(io.LimitReader(r.Body, (1<<20)+1))
-		if err != nil {
-			return empty, status(400)
-		}
-		if len(b) > 1<<20 {
-			return empty, status(413)
-		}
-		if err = decodeStrict(b, &c); err != nil {
-			return empty, err
+		if body, err = readJSON(r, f.maxBody); err != nil {
+			return nil, "", err
 		}
 	}
-	s, err := apply(a.db, a.today(), who, action, c)
-	s.Contract = cleaningContract
-	return s, err
+	state, err := f.handle(a, who, action, body)
+	return state, who.CSRF, err
 }
 
 func setCSRFCookie(w http.ResponseWriter, token string) {
@@ -240,22 +265,12 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if strings.HasPrefix(r.URL.Path, expensePrefix) {
-		state, err := a.expenses(r)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		setCSRFCookie(w, state.CSRF)
-		json.NewEncoder(w).Encode(state)
-		return
-	}
-	state, err := a.handle(r)
+	state, csrf, err := a.serve(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	setCSRFCookie(w, state.CSRF)
+	setCSRFCookie(w, csrf)
 	json.NewEncoder(w).Encode(state)
 }
 

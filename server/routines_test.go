@@ -117,7 +117,7 @@ func TestRoutineBackupAndHistoryLimit(t *testing.T) {
 	a := fixture(t)
 	day := dateDay("2027-01-02")
 	a.today = func() int { return day }
-	old, _, err := a.export()
+	old, _, err := a.export(allFeatures())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,19 +139,19 @@ func TestRoutineBackupAndHistoryLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	day += 2
-	raw, tag, err := a.export()
+	raw, tag, err := a.export(allFeatures())
 	if err != nil {
 		t.Fatal(err)
 	}
 	file := openBackup(t, a, raw)
-	if err = a.replace(initial, tag); err != nil {
+	if err = a.load(initial, tag); err != nil {
 		t.Fatal(err)
 	}
-	tag, err = currentVersion(a.db)
+	tag, err = currentVersion(a.db, allFeatures())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = a.replace(file, tag); err != nil {
+	if err = a.load(file, tag); err != nil {
 		t.Fatal(err)
 	}
 	s = readState(t, a.db, day)
@@ -170,7 +170,7 @@ func TestRoutineBackupAndHistoryLimit(t *testing.T) {
 		bad := r
 		alter(&bad)
 		file.Cleaning.Plan.Routines = []routine{bad}
-		if file.valid(a.origin, day) {
+		if file.Cleaning.valid(day) {
 			t.Fatal("accepted invalid backup", bad)
 		}
 	}
@@ -267,12 +267,12 @@ func TestBiweeklyRoutine(t *testing.T) {
 		t.Fatal("second completion in same period", err)
 	}
 
-	raw, tag, err := a.export()
+	raw, tag, err := a.export(allFeatures())
 	if err != nil {
 		t.Fatal(err)
 	}
 	file := openBackup(t, a, raw)
-	if err = a.replace(file, tag); err != nil {
+	if err = a.load(file, tag); err != nil {
 		t.Fatal(err)
 	}
 	day = dateDay("2027-01-10")
@@ -281,7 +281,7 @@ func TestBiweeklyRoutine(t *testing.T) {
 		t.Fatal("restore shifted period", s.RoutineStatus)
 	}
 	file.Cleaning.Plan.Routines[0].Anchor = day/7 + 1
-	if file.valid(a.origin, day) {
+	if file.Cleaning.valid(day) {
 		t.Fatal("accepted future anchor")
 	}
 	day++

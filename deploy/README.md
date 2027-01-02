@@ -78,7 +78,7 @@ Edit the existing private HTTPS proxy host for Yuvomi. Keep its main destination
 | `/api/extensions/zone-cleaning/` | `http` | `192.0.2.10` | `3334` |
 | `/api/extensions/expenses/` | `http` | `192.0.2.10` | `3334` |
 
-Preserve the entire request path, Origin, cookies, Set-Cookie and the X-Plus-CSRF, X-Plus-Version and X-Plus-Contract headers. Allow HEAD for backup metadata and POST uploads up to 8 MiB for restore. Use no rewrite or cache. Retain the same private access restrictions on all three locations. If NPM uses an access list, verify it applies to all three locations. Keep all other requests, including module assets and login, routed to Yuvomi.
+Preserve the entire request path, Origin, cookies, Set-Cookie and the X-Plus-CSRF, X-Plus-Version, X-Plus-Contract, X-Plus-Features and X-Plus-Origin headers. Allow HEAD for backup metadata and POST uploads up to 8 MiB for restore. Use no rewrite or cache. Retain the same private access restrictions on all three locations. If NPM uses an access list, verify it applies to all three locations. Keep all other requests, including module assets and login, routed to Yuvomi.
 
 Direct IP access to the Yuvomi port bypasses these locations. Use the HTTPS hostname for Plus.
 
@@ -98,6 +98,13 @@ Choose one method below. Each module has its own manifest. Use the same revision
 
 Review and enable all three entries under **Settings → Modules → Active modules**. Configure household role permissions separately. Grant Zone Cleaning access to participating members and reserve Yuvomi Plus administration for administrators. Grant Expenses access only to members who may view all household amounts. Only administrators with write access can change them. Add **Cleaning today** to the dashboard if desired.
 
+## Updating to per-feature backup
+
+1. [Update the companion](#update-the-companion) first. The database schema stays at 3.
+2. Replace and enable **Yuvomi Plus** 0.10.0 using step 4. Zone Cleaning and Expenses are unchanged.
+
+Until Yuvomi Plus is updated, its page doesn't say which features a download contains, and it can't restore a file from an earlier address. A companion from before this update reports a file with only one feature as invalid.
+
 ## Updating to the version check and backup format v3
 
 1. [Update the companion](#update-the-companion) first. The database schema stays at 3, and installed modules keep working.
@@ -115,7 +122,7 @@ Take an [offline backup](#offline-backup-and-recovery), then [update the compani
 1. Download a Plus backup. Stop the companion and take an [offline copy](#offline-backup-and-recovery) of its entire data directory before updating. Record the current image and module versions.
 2. Add the Expenses proxy location in step 3 to the same upstream as Zone Cleaning. Keep both existing locations.
 3. Update the companion using the instructions below. Keep the existing `/data` mapping. On startup SQLite schema 1 upgrades to 3 in one transaction, adding only Expenses tables and an index. Existing cleaning tables stay intact. Check the health endpoint and container logs before continuing.
-4. Replace and enable **Yuvomi Plus** and **Zone Cleaning** and install and enable **Expenses** using step 4. Grant permissions. All three modules must be enabled with administrator write access before using shared online backup or restore again.
+4. Replace and enable **Yuvomi Plus** and **Zone Cleaning** and install and enable **Expenses** using step 4. Grant permissions. Online backup includes each feature that is enabled with administrator write access.
 5. Verify the existing cleaning plan and history. Check Expenses and download a fresh backup. For rollback, stop the container and restore the complete pre-upgrade data directory together with the old image and matching modules. An older image cannot open schema 3.
 
 ## Update the companion
@@ -145,9 +152,9 @@ Open **Settings → Modules → Yuvomi Plus → For the household → Check for 
 2. Sign in as an administrator with write access to all three modules. Check the blue **Zone Cleaning** sidebar icon and open the page and verify the seven starter zones. Confirm **Backup & Restore** appears under **Settings → Modules → Yuvomi Plus**. Yuvomi Plus has no sidebar item. Verify mobile width, keyboard navigation, light and dark themes, and widget navigation.
 3. Assign one room to two zones on the same weekday. Set a task to every other week. Use Preview week to check placement, then return to Today.
 4. Use separate household accounts to finish different tasks. Refresh both pages. Check attribution, read-only restrictions and undo. If writes return 403, check module permissions, the exact origin and secure cookies.
-5. Recreate the Plus container with the same mount. Confirm edits and history persist. Disable Yuvomi Plus and verify Zone Cleaning still works while transfers are refused. Re-enable Yuvomi Plus, then disable Zone Cleaning and verify its data and online transfers are inaccessible. Re-enable both and check the saved plan.
+5. Recreate the Plus container with the same mount. Confirm edits and history persist. Disable Yuvomi Plus and verify Zone Cleaning still works while transfers are refused. Re-enable Yuvomi Plus, then disable Zone Cleaning. Verify its data is inaccessible and a downloaded backup names only Expenses. Re-enable both and check the saved plan.
 6. Create a Biweekly routine linked to a room. Verify that its deadline is the Sunday of the following week. Check it off under Today and confirm it leaves the outstanding list while remaining in Routines and History. Undo it from History and check that it returns. Open Biweekly and add a second routine. Reorder the tasks, reload and verify the order within Biweekly. Check that the groups remain in frequency order. Limit the second routine to a weekday other than today. Verify it stays visible in Biweekly with completion disabled and disappears from Today and the widget count. Clear the selection and verify it returns.
-7. In a disposable household, add a quarterly bill and a monthly subscription. Check the totals and try a due day of 31 in February. Move both to a new category. Rename it and change its icon. Verify both lists reflect the changes and sort by company. Remove the category with reassignment and verify the amounts. Check that a read-only user cannot edit. Disable Expenses and verify Zone Cleaning still works and backup is refused. Re-enable Expenses.
+7. In a disposable household, add a quarterly bill and a monthly subscription. Check the totals and try a due day of 31 in February. Move both to a new category. Rename it and change its icon. Verify both lists reflect the changes and sort by company. Remove the category with reassignment and verify the amounts. Check that a read-only user cannot edit. Disable Expenses and verify Zone Cleaning still works and a downloaded backup names only Zone Cleaning. Re-enable Expenses.
 8. Download a JSON backup. Rename a room, complete a task and change a subscription. Restore the file and verify both features, including categories and history.
 
 ## Backup and recovery
@@ -156,7 +163,13 @@ The companion stores its SQLite database at `/data/plus.sqlite`. With the defaul
 
 ### JSON backup for testing
 
-Use [Backup & Restore](../README.md#yuvomi-plus-backup-and-restore) to save and replace Plus data in the same household. Enable all three modules with administrator write access to each. A v3 or v2 file replaces both features. Restoring a v1 file leaves Expenses untouched. The service stays running. The file limit is 8 MiB.
+Use [Backup & Restore](../README.md#yuvomi-plus-backup-and-restore) to save and replace Plus data in the same household. It includes each feature that is enabled with administrator write access. Restoring replaces only the features in the file. The service stays running. The file limit is 8 MiB.
+
+### Automatic copy before an upgrade
+
+When a companion update changes the database schema, startup first saves the old database beside it as `plus.sqlite.schema-<old version>.bak`. A later upgrade from the same schema replaces that copy. If the copy can't be saved, for example because the disk is full, the companion stops without changing the database and logs the reason.
+
+To go back, stop Plus and move `plus.sqlite` and any SQLite side files to another folder. Rename the copy to `plus.sqlite` and start the earlier image with its matching modules. Changes made after the upgrade are not in the copy. It sits on the same disk, so it doesn't replace an offline backup. Delete it once you no longer need it.
 
 ### Offline backup and recovery
 

@@ -2,9 +2,6 @@ package main
 
 import (
 	"database/sql"
-	"io"
-	"mime"
-	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -12,11 +9,26 @@ import (
 )
 
 const (
-	expenseModule = "expenses"
-	expensePrefix = "/api/extensions/expenses/"
-	maxCategories = 250
-	maxExpenses   = 5000
+	expenseModule        = "expenses"
+	expensePrefix        = apiRoot + expenseModule + "/"
+	expenseContract      = 1
+	expenseBackupVersion = 1
+	maxCategories        = 250
+	maxExpenses          = 5000
 )
+
+var expenseFeature = feature{
+	id:            expenseModule,
+	writes:        []string{"change"},
+	contract:      expenseContract,
+	maxBody:       8 << 10,
+	handle:        handleExpenses,
+	migrations:    map[int]func(*sql.Tx, int) error{2: createExpenses, 3: addCategoryIcons},
+	revision:      expenseRevision,
+	backupVersion: expenseBackupVersion,
+	export:        func(tx *sql.Tx) (any, error) { return readExpenses(tx) },
+	parse:         parseExpenses,
+}
 
 // These are schedules, not transactions. Future per-occurrence data can
 // reference the stable item ID and occurrence month without duplicating a plan.
@@ -57,7 +69,7 @@ type expenseChange struct {
 	Target   string  `json:"target"`
 }
 
-func migrateExpenses(tx *sql.Tx) error {
+func createExpenses(tx *sql.Tx, _ int) error {
 	_, err := tx.Exec(`CREATE TABLE expense_revision (
   id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL CHECK(revision>0)
  ) STRICT;
@@ -76,8 +88,7 @@ func migrateExpenses(tx *sql.Tx) error {
    start_month GLOB '[1-9][0-9][0-9][0-9]-[01][0-9]' AND substr(start_month,6) BETWEEN '01' AND '12'),
   due_day INTEGER NOT NULL CHECK(due_day BETWEEN 1 AND 31)
  ) STRICT;
- CREATE INDEX expense_by_category ON expense_items(category_id);
- PRAGMA user_version=2;`)
+ CREATE INDEX expense_by_category ON expense_items(category_id);`)
 	if err != nil {
 		return err
 	}
@@ -87,6 +98,12 @@ func migrateExpenses(tx *sql.Tx) error {
 		}
 	}
 	return nil
+}
+
+// An empty icon retains the original category's default artwork.
+func addCategoryIcons(tx *sql.Tx, _ int) error {
+	_, err := tx.Exec("ALTER TABLE expense_categories ADD COLUMN icon TEXT NOT NULL DEFAULT ''")
+	return err
 }
 
 func validExpenseText(s string, n int) bool {
@@ -290,44 +307,23 @@ func (c expenseChange) apply(tx *sql.Tx) error {
 	return nil
 }
 
-func (a *app) expenses(r *http.Request) (expenseState, error) {
-	var s expenseState
-	write := r.URL.Path == expensePrefix+"change"
-	if !write && r.URL.Path != expensePrefix+"state" {
-		return s, status(404)
-	}
-	if write && r.Method != "POST" || !write && r.Method != "GET" {
-		return s, status(405)
-	}
-	who, err := a.authenticate(r, expenseModule)
-	if err != nil {
-		return s, err
-	}
+func handleExpenses(a *app, who identity, action string, body []byte) (any, error) {
+	s := expenseState{Contract: expenseContract, Admin: who.Admin, CSRF: who.CSRF}
 	var c expenseChange
-	if write {
+	if action == "change" {
 		if !who.Admin {
 			return s, status(403)
 		}
-		if err = checkContract(r, expenseContract); err != nil {
-			return s, err
-		}
-		if media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); media != "application/json" {
-			return s, status(415)
-		}
-		raw, err := io.ReadAll(io.LimitReader(r.Body, 8193))
-		if err != nil || len(raw) > 8192 {
-			return s, status(400)
-		}
-		if err = decodeStrict(raw, &c); err != nil {
+		if err := decodeStrict(body, &c); err != nil {
 			return s, err
 		}
 	}
-	tx, err := a.db.BeginTx(r.Context(), nil)
+	tx, err := a.db.Begin()
 	if err != nil {
 		return s, err
 	}
 	defer tx.Rollback()
-	if write {
+	if action == "change" {
 		if err = c.apply(tx); err != nil {
 			return s, err
 		}
@@ -338,8 +334,22 @@ func (a *app) expenses(r *http.Request) (expenseState, error) {
 	if err = tx.QueryRow("SELECT revision FROM expense_revision WHERE id=1").Scan(&s.Revision); err != nil {
 		return s, err
 	}
-	s.Contract = expenseContract
-	s.Admin, s.CSRF = who.Admin, who.CSRF
 	s.Today = time.Date(1970, 1, 5+a.today(), 0, 0, 0, 0, time.UTC).Format("2006-01-02")
 	return s, tx.Commit()
+}
+
+func expenseRevision(q querier) (revision string, err error) {
+	err = q.QueryRow("SELECT revision FROM expense_revision WHERE id=1").Scan(&revision)
+	return revision, err
+}
+
+func parseExpenses(raw []byte, _ int) (func(*sql.Tx) error, error) {
+	var d expenseData
+	if err := decodeStrict(raw, &d); err != nil {
+		return nil, err
+	}
+	if !d.valid() {
+		return nil, status(400)
+	}
+	return func(tx *sql.Tx) error { return replaceExpenses(tx, d) }, nil
 }

@@ -4,19 +4,82 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 )
 
-func openBackup(t *testing.T, a *app, raw []byte) backupData {
+// What tests inspect or change inside a backup. A nil feature isn't in the file.
+type savedData struct {
+	Origin   string
+	Cleaning *cleaningData
+	Expenses *expenseData
+}
+
+func openBackup(t *testing.T, a *app, raw []byte) savedData {
 	t.Helper()
 	d, err := decodeBackup(raw)
-	if err != nil || !d.valid(a.origin, a.today()) {
+	if err == nil {
+		_, err = d.parse(a.today())
+	}
+	if err != nil {
 		t.Fatal("unreadable backup", err)
 	}
-	return d
+	saved := savedData{Origin: d.Origin}
+	for id, dest := range map[string]any{cleaningModule: &saved.Cleaning, expenseModule: &saved.Expenses} {
+		if s, ok := d.Features[id]; ok {
+			if err := json.Unmarshal(s.Data, dest); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return saved
+}
+
+func (d savedData) encode() ([]byte, error) {
+	out := backupData{backupFormat, d.Origin, map[string]section{}}
+	var err error
+	add := func(id string, version int, data any) {
+		raw, e := json.Marshal(data)
+		out.Features[id], err = section{version, raw}, errors.Join(err, e)
+	}
+	if d.Cleaning != nil {
+		add(cleaningModule, cleaningBackupVersion, d.Cleaning)
+	}
+	if d.Expenses != nil {
+		add(expenseModule, expenseBackupVersion, d.Expenses)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out.encode()
+}
+
+func allFeatures() []string {
+	var ids []string
+	for _, f := range features {
+		ids = append(ids, f.id)
+	}
+	return ids
+}
+
+// Restore without HTTP, as an administrator of every feature.
+func (a *app) load(d savedData, tag string) error {
+	raw, err := d.encode()
+	if err != nil {
+		return err
+	}
+	file, err := decodeBackup(raw)
+	if err != nil {
+		return err
+	}
+	steps, err := file.parse(a.today())
+	if err != nil {
+		return err
+	}
+	return a.replace(steps, allFeatures(), tag)
 }
 
 func savedBackup(t *testing.T, name string) []byte {
@@ -89,13 +152,17 @@ func TestBackupFormats(t *testing.T) {
 		{reseal(t, current, `"notes":"",`, `"notes":"","later":1,`), 400},
 		{reseal(t, old, `"yuvomi-plus/v2"`, `"yuvomi-plus/v1"`), 400},
 		{reseal(t, current, `"yuvomi-plus/v3"`, `"another-app/v3"`), 400},
-		{reseal(t, current, `"expenses":{`, `"missing":{`), 400},
+		{reseal(t, current, `"expenses":{`, `"missing":{`), 422},
 		{reseal(t, current, `"features":{`, `"features":{"later":{"version":1,"data":{}},`), 422},
 		{reseal(t, current, `"expenses":{"version":1`, `"expenses":{"version":2`), 422},
 		{reseal(t, current, `"zone-cleaning":{"version":1`, `"zone-cleaning":{"version":2`), 422},
 		{reseal(t, current, `"yuvomi-plus/v3"`, `"yuvomi-plus/v4"`), 422},
 	} {
-		if _, err := decodeBackup(c.raw); !errors.Is(err, c.want) {
+		d, err := decodeBackup(c.raw)
+		if err == nil {
+			_, err = d.parse(0)
+		}
+		if !errors.Is(err, c.want) {
 			t.Errorf("got %v want %d for %.120s", err, c.want, c.raw)
 		}
 	}
@@ -128,8 +195,7 @@ func TestBackup(t *testing.T) {
 	}
 	for user, code := range map[string]int{
 		"": 401, "offline": 503, "reader": 403, "member": 403,
-		"no-expenses": 403, "expenses-off": 403, "expenses-reader": 403, "disabled": 403, "plus-off": 403, "cleaning-only": 403,
-		"plus-only": 403, "plus-reader": 403, "cleaning-reader": 403,
+		"plus-off": 403, "cleaning-only": 403, "plus-only": 403, "plus-reader": 403,
 	} {
 		call(user, "HEAD", "backup", nil, code)
 		call(user, "GET", "backup", nil, code)
@@ -139,8 +205,8 @@ func TestBackup(t *testing.T) {
 	restore(nil, 403)
 	original := get()
 	// A valid session and CSRF token from the cleaning page must not
-	// authorize a restore without full access to all modules.
-	for _, user := range []string{"member", "expenses-off", "expenses-reader", "plus-off", "cleaning-only", "plus-reader", "cleaning-reader"} {
+	// authorize a restore without administrator access to Yuvomi Plus.
+	for _, user := range []string{"member", "plus-off", "cleaning-only", "plus-reader"} {
 		r := httptest.NewRequest("GET", cleaningPrefix+"state", nil)
 		r.Header.Set("Cookie", "yuvomi.sid="+user)
 		w := httptest.NewRecorder()
@@ -216,4 +282,75 @@ func TestBackup(t *testing.T) {
 	if len(readState(t, a.db, 0).Rooms) != 0 {
 		t.Fatal("empty plan was lost")
 	}
+}
+
+// Features that are off or read-only for the administrator are left out of a
+// download and left alone by a restore.
+func TestPartialBackup(t *testing.T) {
+	a := fixture(t)
+	var head http.Header
+	call := func(user, method, action string, body []byte, from string, want int) []byte {
+		t.Helper()
+		r := httptest.NewRequest(method, adminPrefix+action, bytes.NewReader(body))
+		r.Header.Set("Cookie", "yuvomi.sid="+user+"; "+csrfCookie+"="+head.Get("X-Plus-CSRF"))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", a.origin)
+		r.Header.Set("X-Plus-CSRF", head.Get("X-Plus-CSRF"))
+		r.Header.Set("X-Plus-Version", head.Get("X-Plus-Version"))
+		r.Header.Set("X-Plus-Origin", from)
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s got %d want %d", user, action, w.Code, want)
+		}
+		if want == 200 {
+			head = w.Header()
+		}
+		return w.Body.Bytes()
+	}
+	for user, want := range map[string]string{
+		"admin": "zone-cleaning,expenses", "no-expenses": "zone-cleaning", "expenses-off": "zone-cleaning",
+		"expenses-reader": "zone-cleaning", "disabled": "expenses", "cleaning-reader": "expenses",
+	} {
+		saved := openBackup(t, a, call(user, "GET", "backup", nil, "", 200))
+		if got := head.Get("X-Plus-Features"); got != want || (saved.Cleaning != nil) != strings.Contains(want, "zone") || (saved.Expenses != nil) != strings.Contains(want, "expenses") {
+			t.Fatal(user, got)
+		}
+	}
+	full := savedBackup(t, "backup-v2.json")
+	cleaningOnly := call("expenses-off", "GET", "backup", nil, "", 200)
+	expensesOnly := call("disabled", "GET", "backup", nil, "", 200)
+
+	// A complete file restores only what this administrator can change.
+	call("expenses-off", "HEAD", "backup", nil, "", 200)
+	call("expenses-off", "POST", "restore", expensesOnly, "", 403)
+	call("expenses-off", "POST", "restore", full, "", 204)
+	now := openBackup(t, a, call("admin", "GET", "backup", nil, "", 200))
+	if len(now.Cleaning.Plan.Routines) != 1 || len(now.Expenses.Items) != 0 {
+		t.Fatal("wrong features restored", now)
+	}
+	call("admin", "POST", "restore", full, "", 204)
+	// A file without Expenses leaves it alone, even when it is available.
+	call("admin", "HEAD", "backup", nil, "", 200)
+	call("admin", "POST", "restore", cleaningOnly, "", 204)
+	now = openBackup(t, a, call("admin", "GET", "backup", nil, "", 200))
+	if len(now.Cleaning.Plan.Routines) != 0 || len(now.Expenses.Items) != 1 {
+		t.Fatal("partial file changed other features", now)
+	}
+	// The features confirmed by the administrator are part of the version.
+	wide := head.Get("X-Plus-Version")
+	call("expenses-off", "HEAD", "backup", nil, "", 200)
+	head.Set("X-Plus-Version", wide)
+	call("expenses-off", "POST", "restore", full, "", 409)
+	// Damage is refused even in a section that would be skipped.
+	call("expenses-off", "HEAD", "backup", nil, "", 200)
+	call("expenses-off", "POST", "restore", reseal(t, full, `"cents":12345`, `"cents":-1`), "", 400)
+
+	// A file from another address needs that address to be confirmed.
+	moved := reseal(t, full, `"https://planner.example.test"`, `"https://old.example.test"`)
+	call("admin", "HEAD", "backup", nil, "", 200)
+	call("admin", "POST", "restore", moved, "", 400)
+	call("admin", "POST", "restore", moved, "https://other.example.test", 400)
+	call("admin", "POST", "restore", reseal(t, full, `"https://planner.example.test"`, `""`), "", 400)
+	call("admin", "POST", "restore", moved, "https://old.example.test", 204)
 }
