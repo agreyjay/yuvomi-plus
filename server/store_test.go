@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -177,5 +180,123 @@ func TestPersistenceAndValidation(t *testing.T) {
 	db = database(t, path)
 	if len(readState(t, db, 7).Rooms) != 0 {
 		t.Fatal("reseeded deleted plan")
+	}
+}
+
+// Members keep checking off tasks while an administrator edits the plan.
+func TestCheckOffDuringPlanEdit(t *testing.T) {
+	db := database(t, ":memory:")
+	before := readState(t, db, 0)
+	member := identity{Actor: person{2, "Member"}, Write: true}
+	kept, removed := before.Due[0][0].Task, before.Due[0][1].Task
+	edit := readState(t, db, 0).plan
+	edit.Rooms[0].Tasks[0].Name = "Renamed"
+	edit.Rooms[0].Tasks = slices.Delete(edit.Rooms[0].Tasks, 1, 2)
+	if _, err := apply(db, 0, editor(), "plan", change{plan: edit, Revision: before.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	// Both requests come from a page that still shows the earlier plan.
+	s, err := apply(db, 0, member, "completion", change{Revision: before.Revision, Task: kept, Complete: new(true)})
+	if err != nil || s.Revision != before.Revision+1 || len(s.Log) != 1 || s.Log[0].Name != "Renamed" {
+		t.Fatal(err, s.Log)
+	}
+	if _, err = apply(db, 0, member, "completion", change{Revision: before.Revision, Task: removed, Complete: new(true)}); !errors.Is(err, status(409)) {
+		t.Fatal("completed a removed task", err)
+	}
+	if _, err = apply(db, 0, editor(), "plan", change{plan: edit, Revision: before.Revision}); !errors.Is(err, status(409)) {
+		t.Fatal("stale plan edit", err)
+	}
+}
+
+func TestFeatureList(t *testing.T) {
+	steps, ids := map[int]bool{}, map[string]bool{adminModule: true}
+	for _, f := range features {
+		if ids[f.id] || f.handle == nil || f.export == nil || f.parse == nil || f.revision == nil || f.contract < 1 || f.backupVersion < 1 || f.maxBody < 1 {
+			t.Fatal("incomplete feature", f.id)
+		}
+		ids[f.id] = true
+		for n := range f.migrations {
+			if n < 1 || n > schemaVersion() || steps[n] {
+				t.Fatal("schema numbers must be unique and consecutive", f.id, n)
+			}
+			steps[n] = true
+		}
+	}
+	folders, err := os.ReadDir("../modules")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range folders {
+		if !ids[folder.Name()] {
+			t.Error("module folder is not a listed feature", folder.Name())
+		}
+		delete(ids, folder.Name())
+	}
+	if len(ids) != 0 {
+		t.Error("listed features without a module folder", ids)
+	}
+}
+
+func TestCopyBeforeUpgrade(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "plus.sqlite")
+	saved := path + ".schema-1.bak"
+	files := func(want int) {
+		t.Helper()
+		if list, err := filepath.Glob(path + "*"); err != nil || len(list) != want {
+			t.Fatal(list, err)
+		}
+	}
+	db := database(t, path)
+	if _, err := apply(db, 0, editor(), "completion", mark(readState(t, db, 0).Due[0][0].Task)); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	db = database(t, path)
+	files(1) // A new or current database needs no copy.
+	// Recreate the schema from before Expenses, with a table in the way so that
+	// the upgrade fails after the copy.
+	if _, err := db.Exec("DROP TABLE expense_items; DROP TABLE expense_categories; DROP TABLE expense_revision; CREATE TABLE expense_items(x); PRAGMA user_version=1"); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	for range 2 {
+		if _, err := openDB(path, 0); err == nil {
+			t.Fatal("expected a failed upgrade")
+		}
+		files(2) // Repeated attempts reuse one copy.
+	}
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = raw.Exec("DROP TABLE expense_items"); err != nil {
+		t.Fatal(err)
+	}
+	raw.Close()
+	database(t, path).Close()
+	// The copy still has the earlier schema and data, and opens by itself.
+	if raw, err = sql.Open("sqlite", saved); err != nil {
+		t.Fatal(err)
+	}
+	var version, events, tables int
+	err = raw.QueryRow("SELECT (SELECT user_version FROM pragma_user_version),(SELECT count(*) FROM cleaning_events),(SELECT count(*) FROM sqlite_schema WHERE name LIKE 'expense%')").Scan(&version, &events, &tables)
+	raw.Close()
+	if err != nil || version != 1 || events != 1 || tables != 0 {
+		t.Fatal(version, events, tables, err)
+	}
+	// Without a copy, the database stays as it was.
+	restored, err := os.ReadFile(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = errors.Join(os.WriteFile(path, restored, 0600), os.Remove(saved), os.MkdirAll(filepath.Join(saved, "blocked"), 0700)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = openDB(path, 0); err == nil {
+		t.Fatal("upgraded without a copy")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(after, restored) {
+		t.Fatal("changed a database that wasn't copied", err)
 	}
 }

@@ -47,14 +47,18 @@ func (a *app) updates(w http.ResponseWriter, r *http.Request) error {
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
 		return status(403)
 	}
-	who, err := a.authenticate(r, adminModule)
+	who, err := a.authenticate(r, adminModule, false)
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
+	ids := []string{adminModule}
+	for _, f := range features {
+		ids = append(ids, f.id)
+	}
 	versions := map[string]moduleVersion{}
-	for _, id := range append([]string{adminModule}, featureModules...) {
+	for _, id := range ids {
 		row := moduleVersion{Latest: a.latestVersion(ctx, id)}
 		if v, ok := who.installed[id]; ok {
 			row.Installed = &v

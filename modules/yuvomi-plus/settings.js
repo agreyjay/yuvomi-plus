@@ -1,5 +1,11 @@
 const base = '/api/extensions/yuvomi-plus/'
 const limit = 8 * 1024 * 1024
+// Files from before v3 had fixed contents and no feature list.
+const earlier = { 'yuvomi-plus/v1': ['zone-cleaning'], 'yuvomi-plus/v2': ['zone-cleaning', 'expenses'] }
+
+// Feature IDs spell their names, so a new feature needs no change here.
+const label = id => id.split('-').map(word => word[0].toUpperCase() + word.slice(1)).join(' ')
+const list = ids => new Intl.ListFormat('en').format(ids.map(label))
 
 function element(tag, className, text = '') {
   const node = document.createElement(tag)
@@ -41,14 +47,14 @@ export function render(container, { section }) {
   style.href = new URL('./style.css', import.meta.url).href
   const panel = element('div', 'yp-backup')
   const saveRow = sectionRow('Create a backup',
-    'Save your cleaning plan, history, bills, subscriptions and categories. Keep the JSON file private.',
+    'Save data from every feature you have turned on and can change. Keep the JSON file private.',
     'M4 5a8 3 0 1 0 16 0 8 3 0 1 0-16 0M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0')
   const download = element('button', 'yp-action', 'Download backup')
   download.prepend(icon('M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4'))
   saveRow.append(download)
 
   const restoreRow = sectionRow('Restore a backup',
-    'Use a file from this household. Restoring replaces the data included in that backup.',
+    'Use a file from this household. Restoring replaces the features included in that backup.',
     'M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2')
   const file = document.createElement('input')
   file.type = 'file'
@@ -105,10 +111,10 @@ export function render(container, { section }) {
     try {
       show(await operation())
     } catch (error) {
-      if (!signal.aborted) show(({
+      if (!signal.aborted) show(error.notice || ({
         400: 'Invalid backup. Choose an unchanged Yuvomi Plus file from this household.',
         401: 'Sign in again.',
-        403: 'Enable Yuvomi Plus, Zone Cleaning and Expenses with administrator write access to all three.',
+        403: 'Turn on Yuvomi Plus and the features to include, with administrator write access to each.',
         409: 'Household data changed. Review the current plan and history before trying again.',
         413: 'The backup exceeds the size limit. Check the proxy limit and the 8 MiB module limit.',
         422: 'This backup is from a different version of Yuvomi Plus. Update the companion and the Yuvomi Plus module, then try again.'
@@ -128,7 +134,8 @@ export function render(container, { section }) {
     link.href = URL.createObjectURL(blob)
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
-    return 'Download started.'
+    const included = response.headers.get('X-Plus-Features')
+    return 'Download started.' + (included ? ' It includes ' + list(included.split(',')) + '.' : '')
   })
 
   restore.onclick = () => run('Checking backup…', async () => {
@@ -137,16 +144,27 @@ export function render(container, { section }) {
     const token = current.headers.get('X-Plus-CSRF')
     const version = current.headers.get('X-Plus-Version')
     if (!token || !version) throw Error()
-    let format
-    try { format = JSON.parse(await selected.text()).data.format } catch { throw {status:400} }
-    if (!/^yuvomi-plus\/v[1-9][0-9]*$/.test(format)) throw {status:400}
-    if (!['yuvomi-plus/v1','yuvomi-plus/v2','yuvomi-plus/v3'].includes(format)) throw {status:422}
-    const scope = format === 'yuvomi-plus/v1' ? 'Zone Cleaning only (Expenses will stay unchanged)' : 'all Zone Cleaning and Expenses data'
-    if (!confirm('Replace ' + scope + ' with ' + selected.name + '? This cannot be undone.')) return 'Restore cancelled.'
+    let data
+    try { data = JSON.parse(await selected.text()).data } catch { throw {status:400} }
+    if (!/^yuvomi-plus\/v[1-9][0-9]*$/.test(data?.format) || typeof data.origin !== 'string') throw {status:400}
+    const saved = earlier[data.format] || (data.format === 'yuvomi-plus/v3' && Object.keys(data.features || {}))
+    if (!saved) throw {status:422}
+    if (!saved.length) throw {status:400}
+    // A companion from before this header needs every feature to be available.
+    const available = current.headers.get('X-Plus-Features')?.split(',') || saved
+    const replaced = saved.filter(id => available.includes(id))
+    const skipped = saved.filter(id => !available.includes(id))
+    const kept = available.filter(id => !saved.includes(id))
+    if (!replaced.length) throw {notice: 'This backup contains ' + list(saved) + '. Turn that on with administrator write access, then try again.'}
+    const question = ['Replace all ' + list(replaced) + ' data with ' + selected.name + '? This cannot be undone.']
+    if (skipped.length) question.push('Skipped because it’s turned off or read-only for you: ' + list(skipped) + '.')
+    if (kept.length) question.push('Left unchanged because it’s not in this file: ' + list(kept) + '.')
+    if (data.origin !== location.origin) question.push('This backup was made at ' + data.origin + '. Continue only if that was this household’s earlier address.')
+    if (!confirm(question.join('\n\n'))) return 'Restore cancelled.'
     show('Restoring backup…')
     const response = await send('restore', {
       method: 'POST', body: selected,
-      headers: { 'Content-Type': 'application/json', 'X-Plus-CSRF': token, 'X-Plus-Version': version }
+      headers: { 'Content-Type': 'application/json', 'X-Plus-CSRF': token, 'X-Plus-Version': version, 'X-Plus-Origin': data.origin }
     })
     if (response.status !== 204) throw Error()
     file.value = ''
@@ -160,8 +178,6 @@ export function render(container, { section }) {
     panel.remove()
   }
 }
-
-const modules = { 'yuvomi-plus': 'Yuvomi Plus', 'zone-cleaning': 'Zone Cleaning', expenses: 'Expenses' }
 
 function versionStatus(installed, latest) {
   if (!latest) return 'Check failed'
@@ -196,21 +212,21 @@ function updatePanel(signal) {
     const badge = element('span', 'yp-state', state)
     if (state === 'Update available') badge.classList.add('yp-available')
     const version = installed === null ? '—' : installed || 'Unknown'
-    text.append(element('strong', '', modules[id]), badge,
+    text.append(element('strong', '', label(id)), badge,
       element('p', '', 'Installed '+version+'  ·  Latest '+(latest || 'Unavailable')))
     const url = 'https://github.com/agreyjay/yuvomi-plus/tree/main/modules/' + id
     const copy = element('button', 'yp-action yp-copy', 'Copy install URL')
     copy.type = 'button'
-    copy.setAttribute('aria-label', 'Copy install URL for ' + modules[id])
+    copy.setAttribute('aria-label', 'Copy install URL for ' + label(id))
     copy.onclick = async () => {
       try {
         await navigator.clipboard.writeText(url)
-        status.textContent = modules[id] + ' URL copied. Paste it in Settings → Modules → Add custom module, review the version and re-enable after replacement.'
+        status.textContent = label(id) + ' URL copied. Paste it in Settings → Modules → Add custom module, review the version and re-enable after replacement.'
       } catch {
         const field = element('input', 'yp-url')
         field.readOnly = true
         field.value = url
-        field.setAttribute('aria-label', modules[id] + ' install URL')
+        field.setAttribute('aria-label', label(id) + ' install URL')
         status.replaceChildren('Copy the selected URL manually.', field)
         field.focus()
         field.select()
@@ -228,7 +244,7 @@ function updatePanel(signal) {
       const response = await fetch(base + 'updates', { signal, cache: 'no-store', redirect: 'error' })
       if (!response.ok) throw response
       const versions = await response.json()
-      const ids = Object.keys(modules)
+      const ids = Object.keys(versions).sort((a, b) => (b === 'yuvomi-plus') - (a === 'yuvomi-plus') || a.localeCompare(b))
       results.replaceChildren(...ids.map(id => row(id, versions[id])))
       status.textContent = ids.some(id => !versions[id].latest)
         ? 'Some versions were unavailable. Check the companion’s connection to GitHub and retry.'

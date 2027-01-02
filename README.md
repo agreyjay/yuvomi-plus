@@ -8,7 +8,7 @@ Yuvomi Plus adds household tools to [Yuvomi](https://github.com/ulsklyc/yuvomi).
 | Zone Cleaning | Sidebar → Zone Cleaning | Shared checklists, scheduling, history and the Cleaning today widget |
 | Expenses | Sidebar → Expenses | Recurring bills, subscriptions, categories and a six-month outlook |
 
-**Yuvomi Plus 0.9.0 · Zone Cleaning 0.11.0 · Expenses 0.3.0** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and all three modules against your installation. Unraid and Compose pull the companion from GitHub Container Registry (GHCR).
+**Yuvomi Plus 0.10.0 · Zone Cleaning 0.11.0 · Expenses 0.3.0** Targets Yuvomi v2.104.0. Use a test household until you have verified the proxy and all three modules against your installation. Unraid and Compose pull the companion from GitHub Container Registry (GHCR).
 
 [Installation and recovery](deploy/README.md) · [Yuvomi extension contract](https://github.com/ulsklyc/yuvomi/blob/v2.104.0/MODULES.md)
 
@@ -64,7 +64,7 @@ A room inherits the union of its zones' weekdays. An empty task weekday selectio
 
 Look for the green Expenses icon in the sidebar. **Bills** and **Subscriptions** sort A–Z by company and list company, category, frequency, next due date and amount. Their monthly averages divide each recurring amount by its period in months. These lists use today's household date even if you browse a different month on Overview.
 
-Administrators with Expenses write access can add, edit and delete schedules. Other users granted Expenses access can see all amounts and categories. Select a company to edit the whole schedule. Editing or deleting a schedule changes earlier projections too. Expenses tracks scheduled amounts only. It has no income, accounts, budgets or payment ledger.
+Administrators with Expenses write access can add, edit and delete schedules. Other users granted Expenses access can see all amounts and categories. Select a company to edit the whole schedule. Editing or deleting a schedule changes earlier projections too. Expenses tracks scheduled amounts only. It has no income, accounts, budgets or payment ledger. Use Yuvomi’s Budget to compare income with spending. Use Expenses to see what goes out each month.
 
 | Field | Behavior |
 | --- | --- |
@@ -91,21 +91,25 @@ If the numbers differ, the page stays readable, pauses changes and says which pa
 
 ## Yuvomi Plus backup and restore
 
-Enable all three modules and sign in as an administrator with write access to each one. Open **Settings → Modules → Yuvomi Plus → For the household**. The direct path is `/settings/modules/ext/yuvomi-plus`.
+Sign in as an administrator with write access to Yuvomi Plus and to each feature you want to include. Open **Settings → Modules → Yuvomi Plus → For the household**. The direct path is `/settings/modules/ext/yuvomi-plus`.
 
-1. Choose **Download backup** before testing. Keep the unencrypted JSON file private.
+1. Choose **Download backup** before testing. The message names the features in the file. Keep the unencrypted JSON file private.
 2. Make your test changes.
 3. Select the original file, choose **Restore backup** and confirm replacement. Reopen the feature pages.
 
-The file includes the cleaning plan, routines, assignments, schedule anchors, every completion and undo, expense categories and recurring schedules. It excludes Yuvomi accounts, sessions, permissions and dashboard settings. Use only trusted files from the same household at the same public origin. Member IDs are preserved. The checksum covers the saved data itself, so files stay valid when Plus is updated. It detects accidental changes and cannot prove who created a file. Each feature’s data carries its own version. A file this version cannot read, such as one from a newer companion, is refused with a request to update.
+A backup holds the features that are turned on and that you can change. Others are left out, and restoring never touches them. If a file contains a feature that is turned off or read-only for you, the confirmation says it will be skipped.
 
-New backups use format v3. Files in v1 and v2 still restore. A v3 or v2 restore replaces both features in one transaction. A v1 backup contains only Zone Cleaning and preserves all existing Expenses data. Changes made while confirming cancel the restore. There is no automatic undo or server-side copy. Download another backup first if you want to keep changes. The limit is 8 MiB. For larger backups or upgrades use the [offline recovery procedure](deploy/README.md#offline-backup-and-recovery).
+The file includes the cleaning plan, routines, assignments, schedule anchors, every completion and undo, expense categories and recurring schedules. It excludes Yuvomi accounts, sessions, permissions and dashboard settings. Use only trusted files from the same household. Member IDs are preserved. If your Yuvomi address has changed, the confirmation shows the earlier address and asks you to check that it was yours. The checksum covers the saved data itself, so files stay valid when Plus is updated. It detects accidental changes and cannot prove who created a file. Each feature’s data carries its own version. A file this version cannot read, such as one from a newer companion, is refused with a request to update.
+
+New backups use format v3. Files in v1 and v2 still restore. Everything restored is replaced in one transaction. A v1 backup contains only Zone Cleaning, so it leaves Expenses unchanged. Changes made while confirming cancel the restore. There is no automatic undo. Download another backup first if you want to keep changes. The limit is 8 MiB. For larger backups use the [offline recovery procedure](deploy/README.md#offline-backup-and-recovery).
 
 ## Architecture
 
 **One product, one repository, one companion container, one SQLite database and one backup system. Each feature registers independently in Yuvomi.**
 
-Each household has one SQLite database at `/data/plus.sqlite` in the companion container. Each feature owns its tables and contributes its data to the shared backup.
+Each household has one SQLite database at `/data/plus.sqlite` in the companion container. Each feature owns its tables and contributes its data to the shared backup. Before a companion update changes the database, it saves a copy beside it.
+
+The companion’s built-in features are listed in [`server/feature.go`](server/feature.go). To add one, create its module folder, write its server file and add it to that list. Routing, access checks, database upgrades, backup, update checks and packaging then include it. Each feature still needs its own proxy location.
 
 | SQLite table | Contents |
 | --- | --- |
@@ -115,7 +119,7 @@ Each household has one SQLite database at `/data/plus.sqlite` in the companion c
 | `expense_items` | Company, type, amount in cents, category ID, recurrence and first due month |
 | `expense_revision` | Expense edit counter used by saves and restore confirmation |
 
-Each module has its own permissions and enable switch. Disabling administration leaves both features usable. Disabling a feature blocks its API and shared online backups and restores. All switches preserve stored records.
+Each module has its own permissions and enable switch. Disabling administration leaves both features usable. Disabling a feature blocks its API and leaves it out of online backups and restores. All switches preserve stored records.
 
 Expenses uses one row per recurring item. Foreign keys link items to stable category IDs. An index on category ID supports reassignment. Changes update individual rows and check an independent revision, so a concurrent edit cannot silently overwrite another change. The client calculates dates from the household calendar without storing monthly copies. This first version loads the household list as a unit, with limits of 5,000 schedules and 250 categories.
 
@@ -125,9 +129,9 @@ Expenses uses one row per recurring item. Foreign keys link items to stable cate
 | `zone-cleaning` | `ext:zone-cleaning` | `/api/extensions/zone-cleaning/` |
 | `expenses` | `ext:expenses` | `/api/extensions/expenses/` |
 
-The proxy routes all three prefixes to the same companion. The service checks the session, permissions and enabled module list against Yuvomi on each request. A session-bound cookie/header pair and HTTPS origin check protect writes. Only Yuvomi admins with write access can change the plan. Members with write access can complete any due task. Assignment guides the Mine filter.
+The proxy routes all three prefixes to the same companion. The service checks the session, permissions and enabled module list against Yuvomi and reuses the answers for up to five seconds, so a sign-out or permission change can take that long to apply. A session-bound cookie/header pair and HTTPS origin check protect writes. Only Yuvomi admins with write access can change the plan. Members with write access can complete any due task. Assignment guides the Mine filter.
 
-A Go 1.26 service uses the standard HTTP library and a pure-Go SQLite driver. It calculates the current week and the next four weeks in the household time zone. Today, the dashboard, preview and completion API use that same schedule. The plan uses a revision to detect conflicting edits. Per-task events protect independent completions and retries. A stale save prompts a reload. Check the latest version before reapplying edits. Visible pages refresh every 30 seconds and on focus, except during editing.
+A Go 1.26 service uses the standard HTTP library and a pure-Go SQLite driver. It calculates the current week and the next four weeks in the household time zone. Today, the dashboard, preview and completion API use that same schedule. The plan uses a revision to detect conflicting edits. Per-task events protect independent completions and retries, so members can keep checking off tasks while an administrator edits the plan. A stale save prompts a reload. Check the latest version before reapplying edits. Visible pages refresh every 30 seconds and on focus, except during editing.
 
 ## Companion images
 

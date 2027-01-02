@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 )
 
 func fixture(t *testing.T) *app {
@@ -134,6 +135,58 @@ func TestAccess(t *testing.T) {
 	}
 }
 
+func TestSessionCache(t *testing.T) {
+	a := fixture(t)
+	calls := map[string]int{}
+	a.client.Transport = manifestTransport(func(r *http.Request) (*http.Response, error) {
+		calls[strings.TrimPrefix(r.URL.Path, "/api/v1/")]++
+		return http.DefaultTransport.RoundTrip(r)
+	})
+	get := func(user, path string, want int) {
+		t.Helper()
+		r := httptest.NewRequest("GET", path, nil)
+		r.Header.Set("Cookie", "yuvomi.sid="+user)
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s got %d want %d", user, path, w.Code, want)
+		}
+	}
+	check := func(me, modules, members int) {
+		t.Helper()
+		if calls["auth/me"] != me || calls["modules"] != modules || calls["family/members"] != members {
+			t.Fatal(calls)
+		}
+	}
+	// One session shares its answers across features.
+	for range 3 {
+		get("admin", cleaningPrefix+"state", 200)
+		get("admin", expensePrefix+"state", 200)
+	}
+	check(1, 1, 1)
+	// Another session never receives them, and access is still decided per feature.
+	get("cleaning-only", cleaningPrefix+"state", 200)
+	check(2, 2, 2)
+	get("cleaning-only", expensePrefix+"state", 403)
+	check(2, 2, 2)
+	// Failures aren't kept.
+	get("offline", cleaningPrefix+"state", 503)
+	get("offline", cleaningPrefix+"state", 503)
+	check(4, 2, 2)
+	// Expired answers are asked for again and removed.
+	for key, old := range a.answers {
+		if left := time.Until(old.expires); left > sessionCache || strings.Contains(key, "admin") {
+			t.Fatal(key, left)
+		}
+		a.answers[key] = answer{old.body, time.Now()}
+	}
+	get("admin", expensePrefix+"state", 200)
+	check(5, 3, 2)
+	if len(a.answers) != 2 {
+		t.Fatal("kept expired answers", len(a.answers))
+	}
+}
+
 // Chrome treats localhost as a trustworthy origin for Secure cookies.
 func TestModuleBrowser(t *testing.T) {
 	chrome, err := exec.LookPath("google-chrome")
@@ -144,9 +197,13 @@ func TestModuleBrowser(t *testing.T) {
 		a := fixture(t)
 		mockManifests(a, `{"id":"zone-cleaning","version":"0.10.0"}`)
 		mux := http.NewServeMux()
-		mux.Handle(cleaningPrefix, a)
-		mux.Handle(adminPrefix, a)
-		mux.Handle(expensePrefix, a)
+		mux.Handle(apiRoot, a)
+		mux.HandleFunc("/tick", func(http.ResponseWriter, *http.Request) { time.Sleep(10 * time.Millisecond) })
+		// Give a changed backup a matching checksum.
+		mux.HandleFunc("/seal", func(w http.ResponseWriter, r *http.Request) {
+			data, _ := io.ReadAll(r.Body)
+			json.NewEncoder(w).Encode(archive{data, checksum(data)})
+		})
 		mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("../modules"))))
 		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			http.SetCookie(w, &http.Cookie{Name: "yuvomi.sid", Value: "admin", Path: "/"})
@@ -169,6 +226,7 @@ import { render as adminEntry } from '/assets/yuvomi-plus/index.js'
 import { render as settings } from '/assets/yuvomi-plus/settings.js'
 import { renderWidget } from '/assets/zone-cleaning/widget.js'
 const root=document.querySelector('main')
+const realFetch=window.fetch
 const click = name => {
  const button=root.querySelector('button[aria-label="'+name+'"]')
  if(!button||button.disabled)throw Error('Cannot activate '+name)
@@ -347,12 +405,12 @@ try {
  runCheck.click()
  for(let i=0;i<200 && runCheck.disabled;i++)await new Promise(r=>setTimeout(r,10))
  const rows=updates.querySelectorAll('.yp-module')
- check(rows.length===3 && rows[2].textContent.includes('Expenses') && rows[0].textContent.includes('Current'))
- check(rows[1].textContent.includes('Update available') && rows[1].textContent.includes('0.10.0'))
+ check(rows.length===3 && rows[1].textContent.includes('Expenses') && rows[0].textContent.includes('Current'))
+ check(rows[2].textContent.includes('Zone Cleaning') && rows[2].textContent.includes('Update available') && rows[2].textContent.includes('0.10.0'))
  check(sheet.scrollWidth<=sheet.clientWidth)
  let copied
  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{copied=value}}})
- await rows[1].querySelector('button').onclick()
+ await rows[2].querySelector('button').onclick()
  check(copied==='https://github.com/agreyjay/yuvomi-plus/tree/main/modules/zone-cleaning')
  navigator.clipboard.writeText=async()=>{throw Error('blocked')}
  await rows[0].querySelector('button').onclick()
@@ -374,12 +432,13 @@ try {
  let blob
  HTMLAnchorElement.prototype.click=function(){blob=fetch(this.href).then(r=>r.blob())}
  async function finish(){
-   for(let i=0;i<300 && save.disabled;i++)await new Promise(r=>setTimeout(r,10))
+   // Timers run on Chrome's virtual clock, which can outrun reading a file.
+   for(let i=0;i<300 && save.disabled;i++)await realFetch('/tick')
    check(!save.disabled)
  }
  save.click()
  await finish()
- check(blob && message.textContent.includes('Download started'))
+ check(blob && message.textContent.includes('Download started') && message.textContent.includes('Zone Cleaning and Expenses'))
  const filename='household-'.repeat(12)+'test.json'
  choose(new File([await blob],filename))
  check(!restore.disabled && sheet.textContent.includes(filename))
@@ -393,6 +452,41 @@ try {
  await finish()
  check(message.textContent.includes('restored') && restore.disabled)
  check(!input.files.length && !sheet.textContent.includes(filename))
+ // A file with one feature, made at the household's earlier address.
+ async function reseal(change){
+   const {data}=await (await realFetch('/api/extensions/yuvomi-plus/backup')).json()
+   change(data)
+   const sealed=await realFetch('/seal',{method:'POST',body:JSON.stringify(data)})
+   return new File([await sealed.text()],'moved.json')
+ }
+ let question
+ window.confirm=text=>{question=text;return true}
+ choose(await reseal(data=>{data.origin='https://old.example.test';delete data.features.expenses}))
+ restore.click()
+ await finish()
+ check(message.textContent.includes('restored'))
+ check(question.includes('Replace all Zone Cleaning data') && question.includes('not in this file: Expenses.') && question.includes('https://old.example.test'))
+ // Expenses turns read-only for this administrator.
+ const expensesFile=await reseal(data=>{delete data.features['zone-cleaning']})
+ const fullFile=await reseal(()=>{})
+ window.fetch=async(...args)=>{
+  const response=await realFetch(...args)
+  const headers=new Headers(response.headers)
+  headers.set('X-Plus-Features','zone-cleaning')
+  return new Response(null,{status:response.status,headers})
+ }
+ question=''
+ choose(expensesFile)
+ restore.click()
+ await finish()
+ check(!question && message.textContent.includes('This backup contains Expenses'))
+ window.confirm=text=>{question=text;return false}
+ choose(fullFile)
+ restore.click()
+ await finish()
+ check(question.includes('read-only for you: Expenses.') && !question.includes('earlier address'))
+ window.fetch=realFetch
+ window.confirm=()=>true
  leave()
  check(!sheet.childElementCount)
  const finishPage=await render(root)
@@ -425,7 +519,6 @@ try {
  check(root.innerText.includes('Clean vent'))
  finishPage()
  // Pretend the companion is older, then newer, than both modules.
- const realFetch=window.fetch
  let served
  window.fetch=async(...args)=>{
   const response=await realFetch(...args)

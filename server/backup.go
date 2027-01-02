@@ -10,34 +10,14 @@ import (
 	"mime"
 	"net/http"
 	"regexp"
+	"slices"
+	"strings"
 )
 
-const backupLimit = 8 << 20
-
-type event struct {
-	record
-	Completed *bool `json:"completed"`
-}
-
-// Raise a feature's backup version when its saved data changes, and keep
-// decodeBackup able to read the earlier ones.
 const (
-	backupFormat          = "yuvomi-plus/v3"
-	cleaningBackupVersion = 1
-	expenseBackupVersion  = 1
+	backupLimit  = 8 << 20
+	backupFormat = "yuvomi-plus/v3"
 )
-
-type cleaningData struct {
-	Plan   plan    `json:"plan"`
-	Events []event `json:"events"`
-}
-
-// A nil Expenses means the file predates that feature and leaves it alone.
-type backupData struct {
-	Origin   string
-	Cleaning cleaningData
-	Expenses *expenseData
-}
 
 // The checksum covers the data exactly as saved, never a re-encoding of it, so
 // later changes to these types can't invalidate existing files.
@@ -49,7 +29,10 @@ type section struct {
 	Version int             `json:"version"`
 	Data    json.RawMessage `json:"data"`
 }
-type sectionedData struct {
+
+// Features holds only the features included in the backup. Restoring leaves
+// every other feature alone.
+type backupData struct {
 	Format   string             `json:"format"`
 	Origin   string             `json:"origin"`
 	Features map[string]section `json:"features"`
@@ -60,18 +43,7 @@ func checksum(data []byte) string {
 }
 
 func (d backupData) encode() ([]byte, error) {
-	cleaning, err := json.Marshal(d.Cleaning)
-	if err != nil {
-		return nil, err
-	}
-	expenses, err := json.Marshal(d.Expenses)
-	if err != nil {
-		return nil, err
-	}
-	data, err := json.Marshal(sectionedData{backupFormat, d.Origin, map[string]section{
-		cleaningModule: {cleaningBackupVersion, cleaning},
-		expenseModule:  {expenseBackupVersion, expenses},
-	}})
+	data, err := json.Marshal(d)
 	if err != nil {
 		return nil, err
 	}
@@ -99,36 +71,15 @@ func decodeBackup(raw []byte) (backupData, error) {
 	}
 	switch head.Format {
 	case "yuvomi-plus/v1", "yuvomi-plus/v2":
-		var old struct {
-			Format, Origin string
-			cleaningData
-			Expenses *expenseData
-		}
-		if err := decodeStrict(data.Bytes(), &old); err != nil {
-			return d, err
-		}
-		if (old.Expenses != nil) != (head.Format == "yuvomi-plus/v2") {
-			return d, status(400)
-		}
-		return backupData{old.Origin, old.cleaningData, old.Expenses}, nil
+		return decodeEarlierBackup(data.Bytes())
 	case backupFormat:
-		var saved sectionedData
-		if err := decodeStrict(data.Bytes(), &saved); err != nil {
+		if err := decodeStrict(data.Bytes(), &d); err != nil {
 			return d, err
 		}
-		cleaning, hasCleaning := saved.Features[cleaningModule]
-		expenses, hasExpenses := saved.Features[expenseModule]
-		if !hasCleaning || !hasExpenses {
+		if len(d.Features) == 0 {
 			return d, status(400)
 		}
-		if len(saved.Features) != 2 || cleaning.Version != cleaningBackupVersion || expenses.Version != expenseBackupVersion {
-			return d, status(422)
-		}
-		d.Origin, d.Expenses = saved.Origin, new(expenseData)
-		if err := decodeStrict(cleaning.Data, &d.Cleaning); err != nil {
-			return d, err
-		}
-		return d, decodeStrict(expenses.Data, d.Expenses)
+		return d, nil
 	}
 	if anyBackupFormat.MatchString(head.Format) {
 		return d, status(422)
@@ -136,127 +87,127 @@ func decodeBackup(raw []byte) (backupData, error) {
 	return d, status(400)
 }
 
+// Files from before v3 had fixed fields: Zone Cleaning alone in v1, joined by
+// Expenses in v2. Read them as the first version of each section.
+func decodeEarlierBackup(data []byte) (backupData, error) {
+	var d backupData
+	var old struct {
+		Format, Origin         string
+		Plan, Events, Expenses json.RawMessage
+	}
+	if err := decodeStrict(data, &old); err != nil {
+		return d, err
+	}
+	if (old.Expenses != nil) != (old.Format == "yuvomi-plus/v2") {
+		return d, status(400)
+	}
+	cleaning, err := json.Marshal(map[string]json.RawMessage{"plan": old.Plan, "events": old.Events})
+	if err != nil {
+		return d, err
+	}
+	d = backupData{backupFormat, old.Origin, map[string]section{cleaningModule: {1, cleaning}}}
+	if old.Expenses != nil {
+		d.Features[expenseModule] = section{1, old.Expenses}
+	}
+	return d, nil
+}
+
+// Check every section before anything is replaced, including sections that the
+// caller can't restore.
+func (d backupData) parse(day int) (map[string]func(*sql.Tx) error, error) {
+	steps := map[string]func(*sql.Tx) error{}
+	for id, saved := range d.Features {
+		f, ok := findFeature(id)
+		if !ok || saved.Version != f.backupVersion {
+			return nil, status(422)
+		}
+		step, err := f.parse(saved.Data, day)
+		if err != nil {
+			return nil, err
+		}
+		steps[id] = step
+	}
+	return steps, nil
+}
+
 func (a *app) transfer(w http.ResponseWriter, r *http.Request) error {
 	restore := r.URL.Path == adminPrefix+"restore"
 	if restore && r.Method != "POST" || !restore && r.Method != "GET" && r.Method != "HEAD" {
 		return status(405)
 	}
-	who, err := a.authenticate(r, adminModule)
+	who, err := a.authenticate(r, adminModule, false)
 	if err != nil {
 		return err
 	}
-	if !who.Admin || !who.Write {
+	// Transfer only the features this administrator can change right now.
+	if !who.Admin || len(who.writable) == 0 {
 		return status(403)
 	}
 	if restore {
-		media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		if media != "application/json" {
-			return status(415)
+		if err = a.restore(r, who); err == nil {
+			w.WriteHeader(204)
 		}
-		raw, err := io.ReadAll(io.LimitReader(r.Body, backupLimit+1))
-		if err != nil {
-			return status(400)
-		}
-		if len(raw) > backupLimit {
-			return status(413)
-		}
-		data, err := decodeBackup(raw)
-		if err != nil {
-			return err
-		}
-		if !data.valid(a.origin, a.today()) {
-			return status(400)
-		}
-		if err = a.replace(data, r.Header.Get("X-Plus-Version")); err != nil {
-			return err
-		}
-		w.WriteHeader(204)
-		return nil
+		return err
 	}
 	var data []byte
 	var tag string
 	if r.Method == "HEAD" {
-		tag, err = currentVersion(a.db)
+		tag, err = currentVersion(a.db, who.writable)
 	} else {
-		data, tag, err = a.export()
+		data, tag, err = a.export(who.writable)
 	}
 	if err != nil {
 		return err
 	}
 	w.Header().Set("X-Plus-Version", tag)
+	w.Header().Set("X-Plus-Features", strings.Join(who.writable, ","))
 	w.Header().Set("X-Plus-CSRF", who.CSRF)
 	setCSRFCookie(w, who.CSRF)
 	_, err = w.Write(data)
 	return err
 }
 
-func (d backupData) valid(origin string, day int) bool {
-	// Validate references within the saved plan while retaining cycle anchors
-	// and assignments to people who have since left this household.
-	if d.Expenses != nil && !d.Expenses.valid() {
-		return false
+func (a *app) restore(r *http.Request, who identity) error {
+	raw, err := readJSON(r, backupLimit)
+	if err != nil {
+		return err
 	}
-	saved := d.Cleaning
-	if d.Origin != origin || saved.Events == nil || !saved.Plan.validate(saved.Plan, nil, day/7) {
-		return false
+	data, err := decodeBackup(raw)
+	if err != nil {
+		return err
 	}
-	for _, r := range saved.Plan.Rooms {
-		for _, t := range r.Tasks {
-			if t.Anchor < 0 || t.Anchor > day/7 {
-				return false
-			}
-			for _, id := range t.People {
-				if id <= 0 {
-					return false
-				}
-			}
-		}
+	// A file from another address may belong to another household, where the
+	// member IDs mean different people. The caller must name that address.
+	if data.Origin != a.origin && (data.Origin == "" || data.Origin != r.Header.Get("X-Plus-Origin")) {
+		return status(400)
 	}
-	for _, e := range saved.Events {
-		if e.Completed == nil || e.Actor <= 0 || e.Day < 0 || e.Day > day || !idPattern.MatchString(e.Task) || e.Name == "" || e.Room == "" {
-			return false
-		}
+	steps, err := data.parse(a.today())
+	if err != nil {
+		return err
 	}
-	return true
+	return a.replace(steps, who.writable, r.Header.Get("X-Plus-Version"))
 }
 
-func (a *app) export() ([]byte, string, error) {
+func (a *app) export(ids []string) ([]byte, string, error) {
 	tx, err := a.db.Begin()
 	if err != nil {
 		return nil, "", err
 	}
 	defer tx.Rollback()
-	expenses, err := readExpenses(tx)
-	if err != nil {
-		return nil, "", err
-	}
-	d := backupData{Expenses: &expenses, Origin: a.origin, Cleaning: cleaningData{Events: []event{}}}
-	var raw []byte
-	if err = tx.QueryRow("SELECT body FROM cleaning_plan WHERE id=1").Scan(&raw); err != nil {
-		return nil, "", err
-	}
-	if err = json.Unmarshal(raw, &d.Cleaning.Plan); err != nil {
-		return nil, "", err
-	}
-	rows, err := tx.Query("SELECT day,task,name,room,actor,author,completed FROM cleaning_events ORDER BY seq")
-	if err != nil {
-		return nil, "", err
-	}
-	defer rows.Close()
-	size := len(raw)
-	for rows.Next() {
-		var e event
-		if err = rows.Scan(&e.Day, &e.Task, &e.Name, &e.Room, &e.Actor, &e.By, &e.Completed); err != nil {
+	d := backupData{backupFormat, a.origin, map[string]section{}}
+	for _, f := range features {
+		if !slices.Contains(ids, f.id) {
+			continue
+		}
+		saved, err := f.export(tx)
+		if err != nil {
 			return nil, "", err
 		}
-		size += len(e.Task) + len(e.Name) + len(e.Room) + len(e.By) + 64
-		if size > backupLimit {
-			return nil, "", status(413)
+		raw, err := json.Marshal(saved)
+		if err != nil {
+			return nil, "", err
 		}
-		d.Cleaning.Events = append(d.Cleaning.Events, e)
-	}
-	if err = rows.Err(); err != nil {
-		return nil, "", err
+		d.Features[f.id] = section{f.backupVersion, raw}
 	}
 	data, err := d.encode()
 	if err != nil {
@@ -265,54 +216,69 @@ func (a *app) export() ([]byte, string, error) {
 	if len(data) > backupLimit {
 		return nil, "", status(413)
 	}
-	tag, err := currentVersion(tx)
+	tag, err := currentVersion(tx, ids)
 	return data, tag, err
 }
 
-func (a *app) replace(d backupData, expected string) error {
+// Restore the saved features that the caller can change, all in one transaction.
+func (a *app) replace(steps map[string]func(*sql.Tx) error, ids []string, expected string) error {
 	tx, err := a.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	tag, err := currentVersion(tx)
+	tag, err := currentVersion(tx, ids)
 	if err != nil {
 		return err
 	}
 	if expected != tag {
 		return status(409)
 	}
-	raw, err := json.Marshal(d.Cleaning.Plan)
-	if err != nil {
-		return err
-	}
-	if _, err = tx.Exec("UPDATE cleaning_plan SET body=?,revision=revision+1 WHERE id=1", raw); err != nil {
-		return err
-	}
-	if _, err = tx.Exec("DELETE FROM cleaning_events"); err != nil {
-		return err
-	}
-	stmt, err := tx.Prepare("INSERT INTO cleaning_events(day,task,name,room,actor,author,completed) VALUES(?,?,?,?,?,?,?)")
-	if err != nil {
-		return err
-	}
-	defer stmt.Close()
-	for _, e := range d.Cleaning.Events {
-		if _, err = stmt.Exec(e.Day, e.Task, e.Name, e.Room, e.Actor, e.By, *e.Completed); err != nil {
+	restored := false
+	for _, f := range features {
+		step := steps[f.id]
+		if step == nil || !slices.Contains(ids, f.id) {
+			continue
+		}
+		if err = step(tx); err != nil {
 			return err
 		}
+		restored = true
 	}
-	// Version 1 archives predate Expenses and must never erase that feature.
-	if d.Expenses != nil {
-		if err = replaceExpenses(tx, *d.Expenses); err != nil {
-			return err
-		}
+	if !restored {
+		return status(403)
 	}
 	return tx.Commit()
 }
 
-func currentVersion(q interface{ QueryRow(string, ...any) *sql.Row }) (string, error) {
-	var rev, seq, expenseRev int64
-	err := q.QueryRow("SELECT revision,(SELECT coalesce(max(seq),0) FROM cleaning_events),(SELECT revision FROM expense_revision WHERE id=1) FROM cleaning_plan WHERE id=1").Scan(&rev, &seq, &expenseRev)
-	return fmt.Sprintf(`"%d-%d-%d"`, rev, seq, expenseRev), err
+// The tag names the features as well as their revisions. A restore is refused
+// if either changed after the administrator confirmed it.
+func currentVersion(q querier, ids []string) (string, error) {
+	var parts []string
+	for _, f := range features {
+		if !slices.Contains(ids, f.id) {
+			continue
+		}
+		revision, err := f.revision(q)
+		if err != nil {
+			return "", err
+		}
+		parts = append(parts, f.id+"="+revision)
+	}
+	return `"` + strings.Join(parts, ",") + `"`, nil
+}
+
+func readJSON(r *http.Request, limit int64) ([]byte, error) {
+	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if media != "application/json" {
+		return nil, status(415)
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	if err != nil {
+		return nil, status(400)
+	}
+	if int64(len(raw)) > limit {
+		return nil, status(413)
+	}
+	return raw, nil
 }
