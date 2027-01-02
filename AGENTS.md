@@ -24,6 +24,8 @@ These instructions apply throughout this repository. Read [README.md](README.md)
 - Run all features in one companion container. Share session checks, persistence and scheduling where needed. Keep each feature's rules and tests together. Avoid building a plugin framework for hypothetical tools.
 - Store Plus data in one shared SQLite database per household. Give each feature its own table prefix, such as `cleaning_plan` and `cleaning_events` for Zone Cleaning. Choose a storage layout that fits how the feature reads and updates its data.
 - Each feature owns its data validation, schema migrations and backup coverage. When adding or changing persistent data, update the shared backup and restore logic and its tests in the same change.
+- Modules and the companion update separately. Give each feature a contract number, declared in both the companion and the module, and raise it in both when the data they exchange changes. Refuse saves when the numbers differ. Reject unknown fields instead of dropping them.
+- Checksum backups over the saved data itself. Give each feature's section its own version, raise it when that data changes, and keep reading earlier versions. Test with files written by earlier releases.
 - Use one administrator-only backup and restore workflow for all Plus features. Require administration and every included feature to be enabled with verified administrator write access. Refuse the entire online operation if any check fails. Validate the entire backup before replacing data. Restore all features in one transaction so a failure leaves the household's existing data intact.
 
 ## Integration and access

@@ -78,7 +78,7 @@ Edit the existing private HTTPS proxy host for Yuvomi. Keep its main destination
 | `/api/extensions/zone-cleaning/` | `http` | `192.0.2.10` | `3334` |
 | `/api/extensions/expenses/` | `http` | `192.0.2.10` | `3334` |
 
-Preserve the entire request path, Origin, cookies, Set-Cookie and both X-Plus-CSRF and X-Plus-Version headers. Allow HEAD for backup metadata and POST uploads up to 8 MiB for restore. Use no rewrite or cache. Retain the same private access restrictions on all three locations. If NPM uses an access list, verify it applies to all three locations. Keep all other requests, including module assets and login, routed to Yuvomi.
+Preserve the entire request path, Origin, cookies, Set-Cookie and the X-Plus-CSRF, X-Plus-Version and X-Plus-Contract headers. Allow HEAD for backup metadata and POST uploads up to 8 MiB for restore. Use no rewrite or cache. Retain the same private access restrictions on all three locations. If NPM uses an access list, verify it applies to all three locations. Keep all other requests, including module assets and login, routed to Yuvomi.
 
 Direct IP access to the Yuvomi port bypasses these locations. Use the HTTPS hostname for Plus.
 
@@ -98,17 +98,25 @@ Choose one method below. Each module has its own manifest. Use the same revision
 
 Review and enable all three entries under **Settings → Modules → Active modules**. Configure household role permissions separately. Grant Zone Cleaning access to participating members and reserve Yuvomi Plus administration for administrators. Grant Expenses access only to members who may view all household amounts. Only administrators with write access can change them. Add **Cleaning today** to the dashboard if desired.
 
+## Updating to the version check and backup format v3
+
+1. [Update the companion](#update-the-companion) first. The database schema stays at 3, and installed modules keep working.
+2. Replace and enable **Yuvomi Plus** 0.9.0, **Zone Cleaning** 0.11.0 and **Expenses** 0.3.0 using step 4. With an older companion, the two feature pages stay readable and pause changes.
+3. Download a fresh backup. Older v1 and v2 files still restore.
+
+Yuvomi Plus 0.8.0 reports a v3 file as invalid, so update that module before restoring one. An older companion cannot restore v3 files. Keep a v2 file or an [offline backup](#offline-backup-and-recovery) if you may need to go back.
+
 ## Updating Expenses from 0.1.0
 
-Take an [offline backup](#offline-backup-and-recovery), then [update the companion](#update-the-companion) before replacing and enabling **Expenses** 0.2.0. SQLite schema 3 adds an icon column to existing categories and preserves their IDs and assignments. Older v2 JSON backups still work. Keep the existing proxy locations and data mapping. Rollback requires the previous image, matching modules and the pre-upgrade data directory.
+Take an [offline backup](#offline-backup-and-recovery), then [update the companion](#update-the-companion) before replacing and enabling the current **Expenses**. SQLite schema 3 adds an icon column to existing categories and preserves their IDs and assignments. Older v2 JSON backups still work. Keep the existing proxy locations and data mapping. Rollback requires the previous image, matching modules and the pre-upgrade data directory.
 
 ## Adding Expenses to an existing installation
 
 1. Download a Plus backup. Stop the companion and take an [offline copy](#offline-backup-and-recovery) of its entire data directory before updating. Record the current image and module versions.
 2. Add the Expenses proxy location in step 3 to the same upstream as Zone Cleaning. Keep both existing locations.
 3. Update the companion using the instructions below. Keep the existing `/data` mapping. On startup SQLite schema 1 upgrades to 3 in one transaction, adding only Expenses tables and an index. Existing cleaning tables stay intact. Check the health endpoint and container logs before continuing.
-4. Replace and enable **Yuvomi Plus** 0.8.0 and install and enable **Expenses** 0.2.0 using step 4. Leave an up-to-date Zone Cleaning installed. Grant permissions. All three modules must be enabled with administrator write access before using shared online backup or restore again.
-5. Verify the existing cleaning plan and history. Check Expenses and download a fresh v2 backup. For rollback, stop the container and restore the complete pre-upgrade data directory together with the old image and matching modules. An older image cannot open schema 3.
+4. Replace and enable **Yuvomi Plus** and **Zone Cleaning** and install and enable **Expenses** using step 4. Grant permissions. All three modules must be enabled with administrator write access before using shared online backup or restore again.
+5. Verify the existing cleaning plan and history. Check Expenses and download a fresh backup. For rollback, stop the container and restore the complete pre-upgrade data directory together with the old image and matching modules. An older image cannot open schema 3.
 
 ## Update the companion
 
@@ -140,7 +148,7 @@ The companion stores its SQLite database at `/data/plus.sqlite`. With the defaul
 
 ### JSON backup for testing
 
-Use [Backup & Restore](../README.md#yuvomi-plus-backup-and-restore) to save and replace Plus data in the same household. Enable all three modules with administrator write access to each. A v2 file replaces both features. Restoring a v1 file leaves Expenses untouched. The service stays running. The file limit is 8 MiB.
+Use [Backup & Restore](../README.md#yuvomi-plus-backup-and-restore) to save and replace Plus data in the same household. Enable all three modules with administrator write access to each. A v3 or v2 file replaces both features. Restoring a v1 file leaves Expenses untouched. The service stays running. The file limit is 8 MiB.
 
 ### Offline backup and recovery
 

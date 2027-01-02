@@ -187,8 +187,15 @@ func (a *app) handle(r *http.Request) (snapshot, error) {
 	if (action == "state" && r.Method != "GET") || (action != "state" && r.Method != "POST") {
 		return empty, status(405)
 	}
+	who, err := a.authenticate(r, cleaningModule)
+	if err != nil {
+		return empty, err
+	}
 	var c change
 	if r.Method == "POST" {
+		if err = checkContract(r, cleaningContract); err != nil {
+			return empty, err
+		}
 		media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if media != "application/json" {
 			return empty, status(415)
@@ -200,15 +207,13 @@ func (a *app) handle(r *http.Request) (snapshot, error) {
 		if len(b) > 1<<20 {
 			return empty, status(413)
 		}
-		if json.Unmarshal(b, &c) != nil {
-			return empty, status(400)
+		if err = decodeStrict(b, &c); err != nil {
+			return empty, err
 		}
 	}
-	who, err := a.authenticate(r, cleaningModule)
-	if err != nil {
-		return empty, err
-	}
-	return apply(a.db, a.today(), who, action, c)
+	s, err := apply(a.db, a.today(), who, action, c)
+	s.Contract = cleaningContract
+	return s, err
 }
 
 func setCSRFCookie(w http.ResponseWriter, token string) {

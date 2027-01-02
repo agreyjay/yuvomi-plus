@@ -34,6 +34,7 @@ type snapshot struct {
 	RoutineStatus map[string]routineState `json:"routineStatus"`
 	plan
 	identity
+	Contract int              `json:"contract"`
 	Revision int              `json:"revision"`
 	Day      int              `json:"day"`
 	Log      []record         `json:"log"`
