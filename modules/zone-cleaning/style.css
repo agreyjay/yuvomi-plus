@@ -1,10 +1,10 @@
-.zp{--ink:var(--color-text-primary,light-dark(#252339,#f6f2ff));
- --muted:var(--color-text-secondary,light-dark(#6b687e,#c1bacf));
- --paper:var(--color-surface,light-dark(white,#282538));
- --edge:var(--color-border,light-dark(#e5e3ee,#484259));
- --accent:var(--ink);
- --soft:var(--color-surface-2,light-dark(#efeafa,#393051));
- --fill:#6240ad;
+.zp{--ink:var(--color-text-primary,light-dark(#172a40,#f0f7ff));
+ --muted:var(--color-text-secondary,light-dark(#546579,#b5cadf));
+ --paper:var(--color-surface,light-dark(white,#192b41));
+ --edge:var(--color-border,light-dark(#dae6f3,#3c526b));
+ --accent:light-dark(#0663C7,#90c6ff);
+ --soft:light-dark(#e5f1ff,#193958);
+ --fill:#0663C7;
  --danger:light-dark(#a12541,#ff9ea9);
  box-sizing:border-box;
  width:100%;
@@ -22,8 +22,8 @@
 .zp select,.zp button{cursor:pointer;font-size:14px;font-weight:600}
 .zp button{background:transparent;border-color:transparent;padding:9px 13px;line-height:1.4}
 .zp button:disabled{opacity:.35;cursor:default}
-.zp button:enabled:hover{box-shadow:inset 0 0 0 100px #8b77b01c}
-.zp :focus-visible{outline:3px solid #9382f6;outline-offset:2px}
+.zp button:enabled:hover{box-shadow:inset 0 0 0 100px #377ed01c}
+.zp :focus-visible{outline:3px solid #479bf5;outline-offset:2px}
 .zp .solid{background:var(--fill);color:white}
 .zp .outline{border-color:var(--edge);background:var(--paper)}
 .zp .small{padding:4px;width:34px;flex:none;color:var(--accent);font-size:20px}
@@ -35,14 +35,14 @@
 .zp .group{gap:2px}
 .zp .nav{margin:14px 0 22px;border-bottom:1px solid var(--edge);gap:16px}
 .zp .nav button{padding:10px 6px;border-radius:0;color:var(--muted);font-size:15px;border-bottom:3px solid transparent}
-.zp .nav .on{color:var(--ink);border-bottom-color:var(--module-accent,#8158cc)}
-.zp .hero{background:radial-gradient(ellipse at 90% 150%,#b6a4f7 0 33%,transparent 33.4%),radial-gradient(ellipse at 110% 150%,#917bdd 0 50%,transparent 50.4%),linear-gradient(115deg,#443080,#7754ca);padding:20px 26px 30px;border-radius:24px;color:white;margin-bottom:18px}
+.zp .nav .on{color:var(--accent);border-bottom-color:var(--accent)}
+.zp .hero{background:radial-gradient(ellipse at 90% 150%,#66bafa 0 33%,transparent 33.4%),radial-gradient(ellipse at 110% 150%,#287cd3 0 50%,transparent 50.4%),linear-gradient(115deg,#093e83,#0663C7);padding:20px 26px 30px;border-radius:24px;color:white;margin-bottom:18px}
 .zp .eyebrow{letter-spacing:.12em;font-size:11px;font-weight:750}
 .zp .glass{background:#ffffff19;border-color:#ffffff50;color:white;padding:7px 12px}
 .zp .hero h2{font-size:clamp(32px,6vw,42px);color:white;margin:4px 0}
 .zp .summary{font-size:15px}
 .zp .bar{height:7px;border-radius:10px;background:#ffffff48;width:56%;margin-top:17px;overflow:hidden}
-.zp .bar div{height:100%;background:#a1f5d1;border-radius:10px}
+.zp .bar div{height:100%;background:#bceaff;border-radius:10px}
 .zp .panel{background:var(--paper);border:1px solid var(--edge);border-radius:19px;padding:10px 19px;margin:14px 0;box-shadow:0 3px 8px #49386405}
 .zp .panel>.line{padding:7px 0 12px}
 .zp .section{margin:24px 0 8px;font-weight:650;font-size:15px;color:var(--muted)}
@@ -55,13 +55,13 @@
 .zp .row+.row,.zp .check{border-top:1px solid var(--edge)}
 .zp .row{gap:4px}
 .zp .grow{flex:1}
-.zp .box{display:grid;place-items:center;height:24px;width:24px;flex:none;border:2px solid #b6afcb;border-radius:8px}
+.zp .box{display:grid;place-items:center;height:24px;width:24px;flex:none;border:2px solid #91a9c2;border-radius:8px}
 .zp .complete .task{text-decoration:line-through;color:var(--muted)}
 .zp .complete .box{background:var(--fill);border-color:var(--fill);color:white}
 .zp .compact{padding-block:15px}
 .zp .foot{margin-top:30px;padding-top:10px;border-top:1px solid var(--edge)}
 .zp dialog{width:min(510px,94vw);max-height:90dvh;overflow:auto;background:var(--paper);color:var(--ink);border:0;border-radius:22px;padding:20px;box-shadow:0 25px 100px #18113336}
-.zp dialog::backdrop{background:#19112f73}
+.zp dialog::backdrop{background:#0a203d73}
 .zp .field{display:block;font-weight:600;font-size:14px;margin:15px 0 6px}
 .zp input[type=text],.zp .field select{display:block;margin-top:5px;width:100%;font-weight:400;font-size:16px}
 .zp input[type=color]{display:block;padding:2px;width:85px}
@@ -72,6 +72,7 @@
 .zp .strip button{padding:6px 0;font-size:13px;border-radius:9px}
 @container(max-width:460px){.zp .hero{padding:14px 16px 22px}.zp .panel{padding-inline:12px}.zp .small{width:26px}.zp .group button{padding-inline:7px}.zp .open{gap:7px}.zp .strip button{font-size:12px}.zp .badge{width:29px;height:29px}.zp .eyebrow{font-size:10px}.zp .glass{padding-inline:8px}}
 .zp .routine .check{border-top:0;align-items:flex-start}
+.zp .routine .check:disabled:not(.complete) .box{background:var(--soft);border-style:dashed}
 .zp .routine-note{display:block;font-weight:400;font-size:14px}
 .zp .routine-dates{margin-top:6px;text-wrap:pretty}
 .zp .routine-dates>span{display:inline-block;max-width:100%}
@@ -87,4 +88,54 @@
  .zp .routine:has(.small){flex-wrap:wrap;justify-content:flex-end;gap:0}
  .zp .routine:has(.small) .check{flex:1 0 100%;padding-bottom:4px}
  .zp .routine .small{width:42px}
+}
+
+/* Dashboard mount. Keep the whole card a single keyboard target. */
+button.zcw {
+  --blue: light-dark(#0663c7, #90c6ff);
+  --muted: var(--color-text-secondary, light-dark(#546579, #b5cadf));
+  --line: var(--color-border, light-dark(#dae6f3, #3c526b));
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 16px;
+  box-sizing: border-box;
+  background: transparent;
+  border: 0;
+  color: var(--color-text-primary, inherit);
+  font: inherit;
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+  container-type: inline-size;
+}
+.zcw:focus-visible { outline: 3px solid var(--blue); outline-offset: -4px; border-radius: 12px }
+.zcw-header, .zcw-footer { display: flex; align-items: center; gap: 9px }
+.zcw-seal { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 9px; background: #0663c7; color: white }
+.zcw-seal svg { width: 18px; height: 18px }
+.zcw-title { font-size: 17px; font-weight: 650 }
+.zcw-count { margin-left: auto; background: var(--color-surface-2,light-dark(#edf2f7,#324256)); color: var(--muted); font-size: 13px; font-weight: 600; border-radius: 20px; padding: 4px 9px; white-space: nowrap }
+.zcw-track, .zcw-fill { display: block; height: 6px; border-radius: 5px; background: var(--line) }
+.zcw-fill { background: #0663c7 }
+.zcw-body { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; gap: 4px }
+.zcw-label { color: var(--blue); font-size: 13px; font-weight: 600 }
+.zcw-task, .zcw-room { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
+.zcw-task { font-size: 19px; font-weight: 650 }
+.zcw-room, .zcw-footer { font-size: 14px; color: var(--muted) }
+.zcw-room { -webkit-line-clamp: 1 }
+.zcw-footer { border-top: 1px solid var(--line); padding-top: 11px }
+.zcw-total { color: var(--blue); font-size: 17px; font-weight: 650 }
+button.zcw-short { gap: 5px; padding: 10px 14px }
+.zcw-short .zcw-label { display: none }
+.zcw-short .zcw-task { font-size: 15px; -webkit-line-clamp: 1 }
+.zcw-short .zcw-footer { padding-top: 3px }
+@container (max-width: 230px) {
+  .zcw-header { gap: 6px }
+  .zcw-title, .zcw-task { font-size: 15px }
+  .zcw-count { padding: 3px 6px }
 }

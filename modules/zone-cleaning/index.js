@@ -182,7 +182,7 @@ export async function render(container,context={}){
   const row=div(card,'row routine')
   const b=btn(row,'',()=>completion(r.id,!state.done),'check grow'+(state.done?' complete':''),r.name)
   const event=state.done&&state.last===localDay()&&data.log.find(e=>e.day===localDay()&&e.task===r.id)
-  b.disabled=!data.write||(state.done&&(!event||!mayUndo(event)))
+  b.disabled=!data.write||(!state.done&&state.offDay)||(state.done&&(!event||!mayUndo(event)))
   b.setAttribute('role','checkbox')
   b.setAttribute('aria-checked',String(state.done))
   el(b,'span','box',state.done?'✓':'')
@@ -190,6 +190,7 @@ export async function render(container,context={}){
   el(body,'span','task',r.name)
   const meta=[compact?frequencies[r.frequency]:null,room(r.room)?.name,r.people.map(display).join(' & ')||'Anyone']
   el(body,'span','hint',meta.filter(Boolean).join(' · '))
+  if(!compact&&r.days?.length)el(body,'span','hint',names(r.days))
   if(r.notes)el(body,'span','routine-note',r.notes)
   const dates=el(body,'span','hint routine-dates')
   if(!compact){
@@ -197,12 +198,12 @@ export async function render(container,context={}){
    dates.append(last+' · ')
   }
   el(dates,'span',!state.done&&state.dueBy===localDay()?'deadline':'',
-   state.done?'Next due '+dateLabel(state.next):state.dueBy===localDay()?'Due today':'Due by '+dateLabel(state.dueBy))
+   state.done||state.dueBy<localDay()?'Next due '+dateLabel(state.next):state.dueBy===localDay()?'Due today':'Due by '+dateLabel(state.dueBy))
   if(!compact&&data.admin)btn(row,'Edit',()=>edit('routine',r),'link','Edit '+r.name)
   return row
  }
  function outstandingRoutines(){
-  const pending=(data.routines||[]).filter(r=>!data.routineStatus[r.id].done&&(!mine||!r.people.length||r.people.includes(actor)))
+  const pending=(data.routines||[]).filter(r=>!data.routineStatus[r.id].offDay && !data.routineStatus[r.id].done&&(!mine||!r.people.length||r.people.includes(actor)))
   if(!pending.length)return
   const details=el(root,'details','panel routines')
   details.open=routinesOpen
@@ -225,7 +226,7 @@ export async function render(container,context={}){
   if(!data.routines?.length){
    const empty=div(root,'panel compact')
    el(empty,'h3','','No routines yet')
-   hint(empty,'Use routines for tasks you can do anytime in a period, like washing bedding weekly or cleaning a filter monthly.')
+   hint(empty,'Use routines for tasks you do once per period, like washing bedding weekly or cleaning a filter monthly.')
    if(!data.admin)hint(empty,'A household administrator can add routines.')
    return
   }
@@ -239,7 +240,7 @@ export async function render(container,context={}){
    }
    return
   }
-  hint(root,'Complete each routine once per period. Unfinished routines also appear on Today.')
+  hint(root,'Complete each routine once per period. Unfinished routines appear on Today on eligible weekdays.')
   const card=div(root,'panel')
   for(const [key,label] of Object.entries(frequencies)){
    const list=data.routines.filter(r=>r.frequency===key)
@@ -376,9 +377,11 @@ export async function render(container,context={}){
   }
   field('Name','name')
   let assigned,target=parent
-  if(!isRoom&&!isRoutine){
+  if(!isRoom){
+   item.days??=[]
    choices(isZone?'Assigned weekdays':'Limit to selected weekdays',days.map((d,i)=>[i,d]),item.days,true)
-   if(!isZone)hint(form,'Leave all days clear to inherit room days. Selected days only apply when the room is scheduled.')
+   if(isRoutine)hint(form,'Leave all days clear for any day. Complete once per period on a selected weekday.')
+   else if(!isZone)hint(form,'Leave all days clear to inherit room days. Selected days only apply when the room is scheduled.')
   }
   if(isZone){
    const l=el(form,'label','field','Zone color')
